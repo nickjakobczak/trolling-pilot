@@ -350,7 +350,7 @@
       return { lat: lat, lon: lon };
     }
 
-       function renderTiles() {
+        function renderTiles() {
       var w = mapWrap.clientWidth, h = mapWrap.clientHeight;
       if (!w || !h) return;
 
@@ -372,8 +372,8 @@
           var left = Math.round(tx * 256 - topLeftX);
           var top = Math.round(ty * 256 - topLeftY);
 
-          var satUrl = ["https:", "", "://arcgisonline.com", "ArcGIS", "rest", "services", "World_Imagery", "MapServer", "tile", viewZoom, ty, wrappedX].join("/");
-          var mapUrl = ["https:", "", "://cartocdn.com", "rastertiles", "voyager", viewZoom, wrappedX, ty + ".png"].join("/");
+          var satUrl = new Array("https:", "", "://arcgisonline.com", "ArcGIS", "rest", "services", "World_Imagery", "MapServer", "tile", viewZoom, ty, wrappedX).join("/");
+          var mapUrl = new Array("https:", "", "://cartocdn.com", "rastertiles", "voyager", viewZoom, wrappedX, ty + ".png").join("/");
           var url = isSat ? satUrl : mapUrl;
 
           html += '<img src="' + url + '" onerror="this.onerror=null;this.src=\'' + mapUrl + '\';" style="position:absolute;left:' + left + 'px;top:' + top + 'px;width:256px;height:256px;display:block;pointer-events:none;" />';
@@ -381,6 +381,7 @@
       }
       tileLayer.innerHTML = html;
     }
+
 
 
     function drawOverlay() {
