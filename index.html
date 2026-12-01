@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trolling Pilot v3.3</title>
+  <title>Trolling Pilot v3.4</title>
   <style>
     body { margin: 0; font-family: sans-serif; background: #111827; color: #fff; }
     #top { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #1f2937; }
@@ -36,7 +36,7 @@
     #lakeSelect { flex: 1; padding: 10px; background: #111827; color: #fff; border: 1px solid #4b5563; border-radius: 8px; font-size: 14px; }
     #layerBtn { background: #374151; padding: 10px 12px; font-size: 13px; }
 
-    /* Map Viewport (DOM Image Tiles + Overlay Canvas) */
+    /* Map Viewport */
     #mapWrap {
       position: relative; height: 44vh; min-height: 250px; width: 100%;
       background: #0f172a; overflow: hidden; touch-action: none; user-select: none;
@@ -75,7 +75,7 @@
     <b>Trolling Pilot</b>
     <button id="bleBtn" onclick="doBle()">Connect ESP32</button>
   </div>
-  <div id="status">v3.3 Ready</div>
+  <div id="status">v3.4 Ready</div>
 
   <!-- Dedicated Compass UI -->
   <div id="compassBar">
@@ -129,8 +129,8 @@
       <button class="zoomBtn" onclick="changeZoom(1)">+</button>
       <button class="zoomBtn" onclick="changeZoom(-1)">−</button>
     </div>
-    <button id="gpsBtn" onclick="startGps(true)">📍 Get GPS</button>
-    <div id="mapHint">Drag to pan • Tap to drop pin</div>
+    <button id="gpsBtn" onclick="startGps(true)">Get GPS</button>
+    <div id="mapHint">Drag to pan - Tap to drop pin</div>
   </div>
 
   <div id="info">
@@ -147,7 +147,7 @@
     </div>
   </div>
 
-  <!-- SCRIPT 1: Isolated BLE & Steering -->
+  <!-- MODULE 1: Shared State + BLE + Steering Controls -->
   <script>
     var SVC = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     var CHR = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
@@ -199,13 +199,13 @@
     document.getElementById("rBtn").onmouseup = halt;
   </script>
 
-  <!-- SCRIPT 2: Isolated Compass Module -->
+  <!-- MODULE 2: Completely Isolated Compass Module -->
   <script>
     var hasCompass = false;
 
     function getCardinal(deg) {
       var dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-      return dirs.at(Math.round(deg / 45) % 8);
+      return dirs[Math.round(deg / 45) % 8];
     }
 
     function setCompassHeading(deg) {
@@ -221,3 +221,4 @@
       var heading = null;
       if (e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null) {
         heading = e.webkitCompassHeading;
+      } else if (e.absolute === true && e.alpha !== null) {
