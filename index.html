@@ -219,6 +219,275 @@
 
     function onPhoneOrientation(e) {
       var heading = null;
-      if (e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null) {
+         if (e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null) {
         heading = e.webkitCompassHeading;
       } else if (e.absolute === true && e.alpha !== null) {
+        heading = (360 - e.alpha) % 360;
+      } else if (e.alpha !== null && !hasCompass) {
+        heading = (360 - e.alpha) % 360;
+      }
+      if (heading !== null && !isNaN(heading)) {
+        hasCompass = true;
+        setCompassHeading(heading);
+      }
+    }
+
+    if ("ondeviceorientationabsolute" in window) {
+      window.addEventListener("deviceorientationabsolute", onPhoneOrientation, true);
+    } else if ("ondeviceorientation" in window) {
+      window.addEventListener("deviceorientation", onPhoneOrientation, true);
+    }
+  </script>
+
+  <!-- MODULE 3: Isolated GPS & Navigation Math -->
+  <script>
+    var gpsWatchId = null;
+    var centered = false;
+
+    function updateNav() {
+      if (cLat === null) return;
+      var hdgStr = cHdg !== null ? Math.round(cHdg) + "°" : "--";
+      if (tLat === null) {
+        document.getElementById("hdgVal").innerText = hdgStr + " / --";
+        document.getElementById("targetBrngBig").innerText = "--°";
+        return;
+      }
+      var R = 6371000, r = Math.PI / 180;
+      var dLat = (tLat - cLat) * r, dLon = (tLon - cLon) * r;
+      var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(cLat*r)*Math.cos(tLat*r)*Math.sin(dLon/2)*Math.sin(dLon/2);
+      var dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      var y = Math.sin(dLon) * Math.cos(tLat*r);
+      var x = Math.cos(cLat*r)*Math.sin(tLat*r) - Math.sin(cLat*r)*Math.cos(tLat*r)*Math.cos(dLon);
+      var brng = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+
+      document.getElementById("hdgVal").innerText = hdgStr + " / " + Math.round(brng) + "°";
+      document.getElementById("targetBrngBig").innerText = Math.round(brng) + "°";
+      document.getElementById("distVal").innerText = Math.round(dist) + "m";
+
+      if (autoMode && cHdg !== null) {
+        if (dist < 3) send("HOLD");
+        else send("AUTO:" + Math.round(((brng - cHdg + 540) % 360) - 180));
+      }
+    }
+
+    function onGpsUpdate(p) {
+      cLat = p.coords.latitude;
+      cLon = p.coords.longitude;
+      if (!hasCompass && p.coords.heading !== null && !isNaN(p.coords.heading)) {
+        if (typeof setCompassHeading === "function") setCompassHeading(p.coords.heading);
+      }
+      document.getElementById("gpsVal").innerText = cLat.toFixed(4) + "," + cLon.toFixed(4);
+      if (!centered && document.getElementById("lakeSelect").value === "gps") {
+        if (typeof setMapView === "function") {
+          setMapView(cLat, cLon, 16);
+          centered = true;
+        }
+      } else {
+        if (typeof drawOverlay === "function") drawOverlay();
+      }
+      updateNav();
+    }
+
+    function onGpsError(e) {
+      document.getElementById("gpsVal").innerText = "Err " + e.code;
+      say("GPS Error (" + e.code + "): " + e.message);
+    }
+
+    function startGps(forceRecenter) {
+      if (!navigator.geolocation) {
+        document.getElementById("gpsVal").innerText = "Unsupported";
+        return;
+      }
+      if (forceRecenter) {
+        centered = false;
+        document.getElementById("lakeSelect").value = "gps";
+        document.getElementById("gpsVal").innerText = "Requesting...";
+      }
+      navigator.geolocation.getCurrentPosition(onGpsUpdate, onGpsError, { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 });
+      if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = navigator.geolocation.watchPosition(onGpsUpdate, onGpsError, { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
+    }
+
+    startGps(false);
+  </script>
+
+  <!-- MODULE 4: Isolated Self-Contained Map Module -->
+  <script>
+    var viewLat = 36.9613, viewLon = -120.0607, viewZoom = 15;
+    var isSat = true;
+    var mapWrap = document.getElementById("mapWrap");
+    var tileLayer = document.getElementById("tileLayer");
+    var canvas = document.getElementById("overlayCanvas");
+    var ctx = canvas.getContext("2d");
+
+    function setMapView(lat, lon, z) {
+      viewLat = lat;
+      viewLon = lon;
+      viewZoom = z;
+      renderMap();
+    }
+
+    function resizeMap() {
+      canvas.width = mapWrap.clientWidth;
+      canvas.height = mapWrap.clientHeight;
+      renderMap();
+    }
+    window.addEventListener("resize", resizeMap);
+
+    function latLonToWorld(lat, lon, z) {
+      var scale = 256 * Math.pow(2, z);
+      var x = (lon + 180) / 360 * scale;
+      var sinLat = Math.sin(lat * Math.PI / 180);
+      var y = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale;
+      return { x: x, y: y };
+    }
+
+    function worldToLatLon(x, y, z) {
+      var scale = 256 * Math.pow(2, z);
+      var lon = x / scale * 360 - 180;
+      var n = Math.PI - 2 * Math.PI * y / scale;
+      var lat = 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+      return { lat: lat, lon: lon };
+    }
+
+    function renderTiles() {
+      var w = mapWrap.clientWidth, h = mapWrap.clientHeight;
+      if (!w || !h) return;
+
+      var centerWorld = latLonToWorld(viewLat, viewLon, viewZoom);
+      var topLeftX = centerWorld.x - w / 2;
+      var topLeftY = centerWorld.y - h / 2;
+
+      var startTileX = Math.floor(topLeftX / 256);
+      var startTileY = Math.floor(topLeftY / 256);
+      var endTileX = Math.floor((topLeftX + w) / 256);
+      var endTileY = Math.floor((topLeftY + h) / 256);
+      var maxTile = Math.pow(2, viewZoom);
+
+      var html = "";
+      for (var tx = startTileX; tx <= endTileX; tx++) {
+        for (var ty = startTileY; ty <= endTileY; ty++) {
+          if (ty < 0 || ty >= maxTile) continue;
+          var wrappedX = ((tx % maxTile) + maxTile) % maxTile;
+          var left = Math.round(tx * 256 - topLeftX);
+          var top = Math.round(ty * 256 - topLeftY);
+          var url = isSat
+            ? "https://arcgisonline.com" + viewZoom + "/" + ty + "/" + wrappedX
+            : "https://arcgisonline.com" + viewZoom + "/" + ty + "/" + wrappedX;
+          html += '<img src="' + url + '" style="position:absolute;left:' + left + 'px;top:' + top + 'px;width:256px;height:256px;display:block;pointer-events:none;" />';
+        }
+      }
+      tileLayer.innerHTML = html;
+    }
+
+    function drawOverlay() {
+      if (!canvas.width || !canvas.height) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      var centerWorld = latLonToWorld(viewLat, viewLon, viewZoom);
+      var topLeftX = centerWorld.x - canvas.width / 2;
+      var topLeftY = centerWorld.y - canvas.height / 2;
+
+      if (cLat !== null && tLat !== null) {
+        var bW = latLonToWorld(cLat, cLon, viewZoom);
+        var tW = latLonToWorld(tLat, tLon, viewZoom);
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 3;
+        ctx.setLineDash(new Array(6, 6));
+        ctx.beginPath();
+        ctx.moveTo(bW.x - topLeftX, bW.y - topLeftY);
+        ctx.lineTo(tW.x - topLeftX, tW.y - topLeftY);
+        ctx.stroke();
+        ctx.setLineDash(new Array());
+      }
+
+      if (tLat !== null) {
+        var pW = latLonToWorld(tLat, tLon, viewZoom);
+        var px = pW.x - topLeftX, py = pW.y - topLeftY;
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.arc(px, py - 10, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(px, py - 2);
+        ctx.lineTo(px, py + 6);
+        ctx.stroke();
+      }
+
+      var boatLat = cLat !== null ? cLat : viewLat;
+      var boatLon = cLon !== null ? cLon : viewLon;
+      var boatW = latLonToWorld(boatLat, boatLon, viewZoom);
+      var bx = boatW.x - topLeftX, by = boatW.y - topLeftY;
+      var ang = (cHdg !== null ? cHdg : 0) * Math.PI / 180;
+
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(ang);
+      ctx.strokeStyle = "#22c55e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 14);
+      ctx.lineTo(0, -6);
+      ctx.stroke();
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.lineTo(-7, -4);
+      ctx.lineTo(7, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function renderMap() {
+      renderTiles();
+      drawOverlay();
+    }
+
+    function toggleLayer() {
+      isSat = !isSat;
+      say(isSat ? "Satellite Imagery View" : "Street & Lake Map View");
+      renderMap();
+    }
+
+    function changeZoom(delta) {
+      viewZoom = Math.max(5, Math.min(18, viewZoom + delta));
+      renderMap();
+    }
+
+    function pickLake() {
+      var v = document.getElementById("lakeSelect").value;
+      if (v === "gps") {
+        if (cLat !== null) setMapView(cLat, cLon, 16);
+        else startGps(true);
+        return;
+      }
+      var p = v.split(",");
+      setMapView(parseFloat(p.at(0)), parseFloat(p.at(1)), parseInt(p.at(2), 10));
+    }
+
+    var dragging = false, moved = false, lastX = 0, lastY = 0;
+
+    function startDrag(x, y) { dragging = true; moved = false; lastX = x; lastY = y; }
+    function moveDrag(x, y) {
+      if (!dragging) return;
+      var dx = x - lastX, dy = y - lastY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+      lastX = x; lastY = y;
+      var w = latLonToWorld(viewLat, viewLon, viewZoom);
+      var next = worldToLatLon(w.x - dx, w.y - dy, viewZoom);
+      viewLat = next.lat; viewLon = next.lon;
+      renderMap();
+    }
+    function endDrag(x, y) {
+      if (dragging && !moved) {
+        var rect = mapWrap.getBoundingClientRect();
+        var centerW = latLonToWorld(viewLat, viewLon, viewZoom);
+        var tapX = centerW.x - mapWrap.clientWidth / 2 + (x - rect.left);
+        var tapY = centerW.y - mapWrap.clientHeight / 2 + (y - rect.top);
+        var ll = worldToLatLon(tapX, tapY, viewZoom);
+        tLat = ll.lat; tLon = ll.lon;
+
