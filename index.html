@@ -1,260 +1,170 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trolling Motor Pilot v2.2</title>
+  <title>Trolling Pilot v2.4</title>
   <link rel="stylesheet" href="https://unpkg.com" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    html, body {
-      min-height: 100dvh;
-      background: #111827;
-      color: #f9fafb;
-      overflow-y: auto;
-    }
-    #header {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 12px 14px; background: #1f2937; border-bottom: 1px solid #374151;
-    }
-    #header h1 { font-size: 16px; font-weight: 700; }
-    .btn {
-      border: none; border-radius: 8px; padding: 12px 16px; font-weight: 600;
-      font-size: 14px; cursor: pointer;
-    }
-    #bleBtn { background: #2563eb; color: white; }
-    #bleBtn.connected { background: #059669; }
-
-    #statusBanner {
-      background: #0f172a; color: #94a3b8; font-size: 12px;
-      padding: 6px 14px; border-bottom: 1px solid #334155;
-    }
-
-    #lakeBar {
-      display: flex; align-items: center; gap: 8px;
-      padding: 8px 14px; background: #111827; border-bottom: 1px solid #374151;
-    }
-    #lakeBar label { font-size: 12px; font-weight: 600; color: #9ca3af; }
-    #lakeSelect {
-      flex: 1; background: #1f2937; color: #f9fafb; border: 1px solid #4b5563;
-      border-radius: 8px; padding: 8px 10px; font-size: 14px; font-weight: 600;
-    }
-
-    #mapWrap { position: relative; height: 45dvh; min-height: 240px; width: 100%; }
-    #map { height: 100%; width: 100%; }
-    #locateBtn {
-      position: absolute; top: 12px; right: 12px; z-index: 900;
-      background: #1f2937; color: #f9fafb; border: 1px solid #4b5563;
-      border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 600;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
-    }
-
-    #telemetry {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
-      padding: 8px 12px; background: #1f2937; border-top: 1px solid #374151;
-      font-size: 12px; text-align: center;
-    }
-    .stat-box { background: #111827; padding: 6px; border-radius: 6px; }
-    .stat-label { color: #9ca3af; font-size: 10px; text-transform: uppercase; }
-    .stat-val { font-weight: 700; font-size: 13px; margin-top: 2px; color: #38bdf8; }
-
-    #controls {
-      padding: 12px 12px 28px 12px; background: #111827;
-      display: flex; flex-direction: column; gap: 10px;
-    }
-    #modeBtn { width: 100%; padding: 14px; font-size: 15px; background: #d97706; color: white; }
-    #modeBtn.auto { background: #059669; }
-    .steer-row { display: flex; gap: 10px; }
-    .steer-btn { flex: 1; padding: 20px; font-size: 20px; background: #374151; color: white; }
-    .steer-btn:active { background: #2563eb; }
-    .steer-btn:disabled { opacity: 0.4; }
+    body { margin: 0; font-family: sans-serif; background: #111827; color: #fff; }
+    #top { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #1f2937; }
+    button { padding: 12px 16px; border: none; border-radius: 8px; font-weight: bold; font-size: 14px; color: #fff; background: #2563eb; }
+    #status { padding: 8px 12px; background: #0f172a; color: #38bdf8; font-size: 13px; }
+    #lakeSelect { width: 100%; padding: 10px; background: #1f2937; color: #fff; border: 1px solid #4b5563; font-size: 14px; }
+    #map { height: 45vh; width: 100%; }
+    #info { display: flex; justify-content: space-around; padding: 10px; background: #1f2937; font-size: 13px; text-align: center; }
+    #pad { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    #modeBtn { width: 100%; background: #d97706; padding: 14px; }
+    .row { display: flex; gap: 10px; }
+    .steer { flex: 1; background: #374151; padding: 20px; font-size: 18px; }
   </style>
 </head>
 <body>
 
-  <div id="header">
-    <h1>🚤 Trolling Pilot</h1>
-    <button id="bleBtn" class="btn" type="button">Connect ESP32</button>
+  <div id="top">
+    <b>Trolling Pilot</b>
+    <button id="bleBtn" onclick="doBle()">Connect ESP32</button>
+  </div>
+  <div id="status">v2.4 Ready</div>
+
+  <select id="lakeSelect" onchange="pickLake()">
+    <option value="gps">Current GPS Location</option>
+    <option value="37.6085,-120.2680,13">Lake McClure</option>
+    <option value="37.0580,-121.1150,13">San Luis Reservoir</option>
+    <option value="37.0150,-119.6750,13">Millerton Lake</option>
+    <option value="37.1150,-119.8850,14">Hensley Lake</option>
+    <option value="37.2180,-119.9850,14">Eastman Lake</option>
+    <option value="37.1360,-119.3080,14">Shaver Lake</option>
+    <option value="37.2350,-119.2050,14">Huntington Lake</option>
+    <option value="37.2650,-118.9650,14">Florence Lake</option>
+    <option value="37.3750,-118.9750,14">Lake Thomas A. Edison</option>
+    <option value="37.0120,-118.9680,14">Wishon Reservoir</option>
+    <option value="37.0880,-118.9720,14">Courtright Reservoir</option>
+  </select>
+
+  <div id="map"></div>
+
+  <div id="info">
+    <div>GPS: <b id="gpsVal">--</b></div>
+    <div>Hdg/Tgt: <b id="hdgVal">--</b></div>
+    <div>Dist: <b id="distVal">--</b></div>
   </div>
 
-  <div id="statusBanner">v2.2 Ready — Locating your current GPS...</div>
-
-  <div id="lakeBar">
-    <label for="lakeSelect">🏞️ Map:</label>
-    <select id="lakeSelect">
-      <option value="gps">📍 Current GPS Location (Anywhere)</option>
-      <option value="37.6085,-120.2680,13">Lake McClure</option>
-      <option value="37.0580,-121.1150,13">San Luis Reservoir</option>
-      <option value="37.0150,-119.6750,13">Millerton Lake</option>
-      <option value="37.1150,-119.8850,14">Hensley Lake</option>
-      <option value="37.2180,-119.9850,14">Eastman Lake</option>
-      <option value="37.1360,-119.3080,14">Shaver Lake</option>
-      <option value="37.2350,-119.2050,14">Huntington Lake (Lakeshore)</option>
-      <option value="37.2650,-118.9650,14">Florence Lake</option>
-      <option value="37.3750,-118.9750,14">Lake Thomas A. Edison</option>
-      <option value="37.0120,-118.9680,14">Wishon Reservoir</option>
-      <option value="37.0880,-118.9720,14">Courtright Reservoir</option>
-    </select>
-  </div>
-
-  <div id="mapWrap">
-    <div id="map"></div>
-    <button id="locateBtn" type="button">📍 My Location</button>
-  </div>
-
-  <div id="telemetry">
-    <div class="stat-box">
-      <div class="stat-label">Current GPS</div>
-      <div class="stat-val" id="gpsVal">Waiting...</div>
-    </div>
-    <div class="stat-box">
-      <div class="stat-label">Heading / Target</div>
-      <div class="stat-val" id="hdgVal">--° / --°</div>
-    </div>
-    <div class="stat-box">
-      <div class="stat-label">Dist to Pin</div>
-      <div class="stat-val" id="distVal">-- m</div>
-    </div>
-  </div>
-
-  <div id="controls">
-    <button id="modeBtn" class="btn" type="button">MODE: MANUAL OVERRIDE</button>
-    <div class="steer-row">
-      <button id="leftBtn" class="btn steer-btn" type="button">◀ LEFT</button>
-      <button id="rightBtn" class="btn steer-btn" type="button">RIGHT ▶</button>
+  <div id="pad">
+    <button id="modeBtn" onclick="toggleMode()">MODE: MANUAL OVERRIDE</button>
+    <div class="row">
+      <button class="steer" id="lBtn">LEFT</button>
+      <button class="steer" id="rBtn">RIGHT</button>
     </div>
   </div>
 
   <script>
-    const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
-    const CHAR_UUID    = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+    var SVC = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    var CHR = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+    var bleChar = null, autoMode = false;
+    var cLat = null, cLon = null, cHdg = null, tLat = null, tLon = null;
+    var map = null, boat = null, pin = null, line = null, centered = false;
 
-    let bleDevice = null;
-    let bleCharacteristic = null;
-    let isAutoMode = false;
-    let curLat = null, curLon = null, curHeading = null;
-    let targetLat = null, targetLon = null;
-    let hasCenteredOnce = false;
+    function say(t) { document.getElementById("status").innerText = t; }
 
-    function setStatus(msg) {
-      document.getElementById('statusBanner').textContent = msg;
+    async function doBle() {
+      say("Scanning...");
+      if (!navigator.bluetooth) { say("No Web Bluetooth in this browser"); return; }
+      try {
+        var dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [SVC] });
+        say("Connecting...");
+        var srv = await dev.gatt.connect();
+        var svc = await srv.getPrimaryService(SVC);
+        bleChar = await svc.getCharacteristic(CHR);
+        document.getElementById("bleBtn").style.background = "#059669";
+        document.getElementById("bleBtn").innerText = "Connected";
+        say("Connected to " + (dev.name || "ESP32"));
+      } catch (e) {
+        say("BLE: " + e.message);
+      }
     }
 
-    document.getElementById('bleBtn').onclick = async function() {
-      const bleBtn = document.getElementById('bleBtn');
-      setStatus("Button tapped! Checking Web Bluetooth...");
-
-      if (!navigator.bluetooth) {
-        setStatus("ERROR: navigator.bluetooth missing (Use Chrome on HTTPS)");
-        alert("Web Bluetooth not available here. Make sure you are in Google Chrome on HTTPS.");
-        return;
-      }
-
-      try {
-        bleBtn.textContent = "Scanning...";
-        setStatus("Opening Bluetooth device picker...");
-        bleDevice = await navigator.bluetooth.requestDevice({
-          acceptAllDevices: true,
-          optionalServices: [SERVICE_UUID]
-        });
-
-        bleBtn.textContent = "Connecting...";
-        setStatus("Connecting to " + (bleDevice.name || "device") + "...");
-        const server = await bleDevice.gatt.connect();
-        const service = await server.getPrimaryService(SERVICE_UUID);
-        bleCharacteristic = await service.getCharacteristic(CHAR_UUID);
-
-        bleBtn.textContent = "Connected";
-        bleBtn.classList.add('connected');
-        setStatus("Connected to " + (bleDevice.name || "ESP32") + "!");
-
-        bleDevice.addEventListener('gattserverdisconnected', () => {
-          bleBtn.textContent = "Connect ESP32";
-          bleBtn.classList.remove('connected');
-          bleCharacteristic = null;
-          setStatus("Disconnected from ESP32");
-        });
-      } catch (err) {
-        bleBtn.textContent = "Connect ESP32";
-        setStatus("BLE Error: " + err.message);
-      }
-    };
-
-    async function sendCommand(cmdString) {
-      if (!bleCharacteristic) return;
-      try {
-        await bleCharacteristic.writeValueWithoutResponse(new TextEncoder().encode(cmdString));
-      } catch (e) {}
+    function send(cmd) {
+      if (bleChar) bleChar.writeValueWithoutResponse(new TextEncoder().encode(cmd)).catch(function(){});
     }
 
-    document.getElementById('modeBtn').onclick = function() {
-      const modeBtn = document.getElementById('modeBtn');
-      const leftBtn = document.getElementById('leftBtn');
-      const rightBtn = document.getElementById('rightBtn');
-      isAutoMode = !isAutoMode;
-      if (isAutoMode) {
-        if (targetLat === null) {
-          alert("Tap anywhere on the map to drop a destination pin first!");
-          isAutoMode = false;
-          return;
+    function toggleMode() {
+      autoMode = !autoMode;
+      var b = document.getElementById("modeBtn");
+      if (autoMode && tLat === null) { say("Tap map to drop pin first"); autoMode = false; return; }
+      b.innerText = autoMode ? "MODE: GPS AUTOPILOT" : "MODE: MANUAL OVERRIDE";
+      b.style.background = autoMode ? "#059669" : "#d97706";
+      if (!autoMode) send("STOP");
+    }
+
+    var tmr = null;
+    function go(d) { if (!autoMode) { send(d); tmr = setInterval(function(){ send(d); }, 150); } }
+    function halt() { clearInterval(tmr); if (!autoMode) send("STOP"); }
+    document.getElementById("lBtn").ontouchstart = function(e){ e.preventDefault(); go("MAN:L"); };
+    document.getElementById("rBtn").ontouchstart = function(e){ e.preventDefault(); go("MAN:R"); };
+    document.getElementById("lBtn").ontouchend = halt;
+    document.getElementById("rBtn").ontouchend = halt;
+    document.getElementById("lBtn").onmousedown = function(){ go("MAN:L"); };
+    document.getElementById("rBtn").onmousedown = function(){ go("MAN:R"); };
+    document.getElementById("lBtn").onmouseup = halt;
+    document.getElementById("rBtn").onmouseup = halt;
+
+    function pickLake() {
+      var v = document.getElementById("lakeSelect").value;
+      if (v === "gps") { if (map && cLat) map.setView([cLat, cLon], 16); return; }
+      var p = v.split(",");
+      if (map) map.setView([parseFloat(p.at(0)), parseFloat(p.at(1))], parseInt(p.at(2)));
+    }
+
+    function updateNav() {
+      if (cLat === null || tLat === null) return;
+      if (map) {
+        if (line) map.removeLayer(line);
+        line = L.polyline([[cLat, cLon], [tLat, tLon]], { color: "yellow" }).addTo(map);
+      }
+      var R = 6371000, r = Math.PI / 180;
+      var dLat = (tLat - cLat) * r, dLon = (tLon - cLon) * r;
+      var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(cLat*r)*Math.cos(tLat*r)*Math.sin(dLon/2)*Math.sin(dLon/2);
+      var dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      var y = Math.sin(dLon) * Math.cos(tLat*r);
+      var x = Math.cos(cLat*r)*Math.sin(tLat*r) - Math.sin(cLat*r)*Math.cos(tLat*r)*Math.cos(dLon);
+      var brng = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+
+      document.getElementById("hdgVal").innerText = (cHdg !== null ? Math.round(cHdg) : "--") + "/" + Math.round(brng);
+      document.getElementById("distVal").innerText = Math.round(dist) + "m";
+
+      if (autoMode && cHdg !== null) {
+        if (dist < 3) send("HOLD");
+        else send("AUTO:" + Math.round(((brng - cHdg + 540) % 360) - 180));
+      }
+    }
+
+    if (navigator.geolocation) {
+      navigator.geolocation.watchPosition(function(p) {
+        cLat = p.coords.latitude; cLon = p.coords.longitude;
+        if (p.coords.heading !== null && !isNaN(p.coords.heading)) cHdg = p.coords.heading;
+        document.getElementById("gpsVal").innerText = cLat.toFixed(4) + "," + cLon.toFixed(4);
+        if (boat) boat.setLatLng([cLat, cLon]);
+        if (map && !centered && document.getElementById("lakeSelect").value === "gps") {
+          map.setView([cLat, cLon], 16); centered = true;
         }
-        modeBtn.textContent = "MODE: GPS AUTOPILOT (TAP TO OVERRIDE)";
-        modeBtn.classList.add('auto');
-        leftBtn.disabled = true;
-        rightBtn.disabled = true;
-      } else {
-        modeBtn.textContent = "MODE: MANUAL OVERRIDE";
-        modeBtn.classList.remove('auto');
-        leftBtn.disabled = false;
-        rightBtn.disabled = false;
-        sendCommand("STOP");
-      }
-    };
-
-    let manualInterval = null;
-    function startSteer(dir) {
-      if (isAutoMode) return;
-      sendCommand(dir);
-      manualInterval = setInterval(() => sendCommand(dir), 150);
+        updateNav();
+      }, function(e) { document.getElementById("gpsVal").innerText = e.message; }, { enableHighAccuracy: true });
     }
-    function stopSteer() {
-      clearInterval(manualInterval);
-      if (!isAutoMode) sendCommand("STOP");
+  </script>
+  <script src="https://unpkg.com" onload="startMap()"></script>
+  <script>
+    function startMap() {
+      map = L.map("map").setView([36.9613, -120.0607], 13);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(map);
+      boat = L.circleMarker([36.9613, -120.0607], { radius: 8, color: "#38bdf8" }).addTo(map);
+      map.on("click", function(e) {
+        tLat = e.latlng.lat; tLon = e.latlng.lng;
+        if (pin) map.removeLayer(pin);
+        pin = L.marker([tLat, tLon]).addTo(map);
+        updateNav();
+      });
     }
-
-    const leftBtn = document.getElementById('leftBtn');
-    const rightBtn = document.getElementById('rightBtn');
-    ['mousedown', 'touchstart'].forEach(evt => {
-      leftBtn.addEventListener(evt, (e) => { e.preventDefault(); startSteer("MAN:L"); });
-      rightBtn.addEventListener(evt, (e) => { e.preventDefault(); startSteer("MAN:R"); });
-    });
-    ['mouseup', 'mouseleave', 'touchend'].forEach(evt => {
-      leftBtn.addEventListener(evt, stopSteer);
-      rightBtn.addEventListener(evt, stopSteer);
-    });
-
-    function toRad(deg) { return deg * Math.PI / 180; }
-    function toDeg(rad) { return rad * 180 / Math.PI; }
-
-    function calcDistanceAndBearing(lat1, lon1, lat2, lon2) {
-      const R = 6371000;
-      const dLat = toRad(lat2 - lat1);
-      const dLon = toRad(lon2 - lon1);
-      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
-      const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      const y = Math.sin(dLon) * Math.cos(toRad(lat2));
-      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
-                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
-      const brng = (toDeg(Math.atan2(y, x)) + 360) % 360;
-      return { dist, brng };
-    }
-
-    let map = null, boatMarker = null, targetMarker = null, navLine = null;
-
-    document.getElementById('lakeSelect').onchange = function() {
-      const val = this.value;
-      if (val === "gps") {
-        centerOnBoat();
-        return;
-      }
-      const [lat, lon, zoom] = val.split(',').map(Number);
+  </script>
+</body>
+</html>
