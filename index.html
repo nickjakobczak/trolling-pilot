@@ -3,20 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trolling Pilot v2.4</title>
+  <title>Trolling Pilot v2.5</title>
   <link rel="stylesheet" href="https://unpkg.com" />
   <style>
     body { margin: 0; font-family: sans-serif; background: #111827; color: #fff; }
     #top { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #1f2937; }
-    button { padding: 12px 16px; border: none; border-radius: 8px; font-weight: bold; font-size: 14px; color: #fff; background: #2563eb; }
+    button { padding: 12px 16px; border: none; border-radius: 8px; font-weight: bold; font-size: 14px; color: #fff; background: #2563eb; cursor: pointer; }
     #status { padding: 8px 12px; background: #0f172a; color: #38bdf8; font-size: 13px; }
-    #lakeSelect { width: 100%; padding: 10px; background: #1f2937; color: #fff; border: 1px solid #4b5563; font-size: 14px; }
-    #map { height: 45vh; width: 100%; }
+    #lakeRow { display: flex; gap: 6px; padding: 8px; background: #1f2937; }
+    #lakeSelect { flex: 1; padding: 10px; background: #111827; color: #fff; border: 1px solid #4b5563; border-radius: 8px; font-size: 14px; }
+    #layerBtn { background: #374151; padding: 10px 12px; font-size: 13px; }
+    #map { height: 48vh; min-height: 260px; width: 100%; background: #1e293b; z-index: 1; }
     #info { display: flex; justify-content: space-around; padding: 10px; background: #1f2937; font-size: 13px; text-align: center; }
-    #pad { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    #pad { padding: 12px 12px 28px 12px; display: flex; flex-direction: column; gap: 10px; }
     #modeBtn { width: 100%; background: #d97706; padding: 14px; }
     .row { display: flex; gap: 10px; }
-    .steer { flex: 1; background: #374151; padding: 20px; font-size: 18px; }
+    .steer { flex: 1; background: #374151; padding: 20px; font-size: 18px; user-select: none; -webkit-user-select: none; }
+    .steer:active { background: #2563eb; }
   </style>
 </head>
 <body>
@@ -25,22 +28,25 @@
     <b>Trolling Pilot</b>
     <button id="bleBtn" onclick="doBle()">Connect ESP32</button>
   </div>
-  <div id="status">v2.4 Ready</div>
+  <div id="status">v2.5 Ready</div>
 
-  <select id="lakeSelect" onchange="pickLake()">
-    <option value="gps">Current GPS Location</option>
-    <option value="37.6085,-120.2680,13">Lake McClure</option>
-    <option value="37.0580,-121.1150,13">San Luis Reservoir</option>
-    <option value="37.0150,-119.6750,13">Millerton Lake</option>
-    <option value="37.1150,-119.8850,14">Hensley Lake</option>
-    <option value="37.2180,-119.9850,14">Eastman Lake</option>
-    <option value="37.1360,-119.3080,14">Shaver Lake</option>
-    <option value="37.2350,-119.2050,14">Huntington Lake</option>
-    <option value="37.2650,-118.9650,14">Florence Lake</option>
-    <option value="37.3750,-118.9750,14">Lake Thomas A. Edison</option>
-    <option value="37.0120,-118.9680,14">Wishon Reservoir</option>
-    <option value="37.0880,-118.9720,14">Courtright Reservoir</option>
-  </select>
+  <div id="lakeRow">
+    <select id="lakeSelect" onchange="pickLake()">
+      <option value="gps">Current GPS Location</option>
+      <option value="37.6085,-120.2680,13">Lake McClure</option>
+      <option value="37.0580,-121.1150,13">San Luis Reservoir</option>
+      <option value="37.0150,-119.6750,13">Millerton Lake</option>
+      <option value="37.1150,-119.8850,14">Hensley Lake</option>
+      <option value="37.2180,-119.9850,14">Eastman Lake</option>
+      <option value="37.1360,-119.3080,14">Shaver Lake</option>
+      <option value="37.2350,-119.2050,14">Huntington Lake</option>
+      <option value="37.2650,-118.9650,14">Florence Lake</option>
+      <option value="37.3750,-118.9750,14">Lake Thomas A. Edison</option>
+      <option value="37.0120,-118.9680,14">Wishon Reservoir</option>
+      <option value="37.0880,-118.9720,14">Courtright Reservoir</option>
+    </select>
+    <button id="layerBtn" onclick="toggleLayer()">Map / Sat</button>
+  </div>
 
   <div id="map"></div>
 
@@ -58,14 +64,63 @@
     </div>
   </div>
 
+  <script src="https://unpkg.com"></script>
   <script>
     var SVC = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     var CHR = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
     var bleChar = null, autoMode = false;
     var cLat = null, cLon = null, cHdg = null, tLat = null, tLon = null;
     var map = null, boat = null, pin = null, line = null, centered = false;
+    var streetLayer = null, satLayer = null, isSat = false;
 
     function say(t) { document.getElementById("status").innerText = t; }
+
+    function initMap() {
+      if (typeof L === "undefined") {
+        say("Map library failed to load - check internet");
+        return;
+      }
+      map = L.map("map").setView([36.9613, -120.0607], 14);
+
+      streetLayer = L.tileLayer("https://{s}://{z}/{x}/{y}{r}.png", {
+        maxZoom: 19,
+        subdomains: "abcd"
+      });
+
+      satLayer = L.tileLayer("https://arcgisonline.com{z}/{y}/{x}", {
+        maxZoom: 19
+      });
+
+      streetLayer.addTo(map);
+
+      boat = L.circleMarker([36.9613, -120.0607], {
+        radius: 9, fillColor: "#38bdf8", color: "#fff", weight: 2, fillOpacity: 1
+      }).addTo(map);
+
+      map.on("click", function(e) {
+        tLat = e.latlng.lat;
+        tLon = e.latlng.lng;
+        if (pin) map.removeLayer(pin);
+        pin = L.marker([tLat, tLon]).addTo(map);
+        say("Pin set: " + tLat.toFixed(4) + ", " + tLon.toFixed(4));
+        updateNav();
+      });
+
+      setTimeout(function() { map.invalidateSize(); }, 300);
+    }
+
+    function toggleLayer() {
+      if (!map) return;
+      if (isSat) {
+        map.removeLayer(satLayer);
+        streetLayer.addTo(map);
+        isSat = false;
+      } else {
+        map.removeLayer(streetLayer);
+        satLayer.addTo(map);
+        isSat = true;
+      }
+    }
 
     async function doBle() {
       say("Scanning...");
@@ -120,7 +175,7 @@
       if (cLat === null || tLat === null) return;
       if (map) {
         if (line) map.removeLayer(line);
-        line = L.polyline([[cLat, cLon], [tLat, tLon]], { color: "yellow" }).addTo(map);
+        line = L.polyline([[cLat, cLon], [tLat, tLon]], { color: "#fbbf24", weight: 3 }).addTo(map);
       }
       var R = 6371000, r = Math.PI / 180;
       var dLat = (tLat - cLat) * r, dLon = (tLon - cLon) * r;
@@ -139,6 +194,8 @@
       }
     }
 
+    initMap();
+
     if (navigator.geolocation) {
       navigator.geolocation.watchPosition(function(p) {
         cLat = p.coords.latitude; cLon = p.coords.longitude;
@@ -146,24 +203,11 @@
         document.getElementById("gpsVal").innerText = cLat.toFixed(4) + "," + cLon.toFixed(4);
         if (boat) boat.setLatLng([cLat, cLon]);
         if (map && !centered && document.getElementById("lakeSelect").value === "gps") {
-          map.setView([cLat, cLon], 16); centered = true;
+          map.setView([cLat, cLon], 16);
+          centered = true;
         }
         updateNav();
       }, function(e) { document.getElementById("gpsVal").innerText = e.message; }, { enableHighAccuracy: true });
-    }
-  </script>
-  <script src="https://unpkg.com" onload="startMap()"></script>
-  <script>
-    function startMap() {
-      map = L.map("map").setView([36.9613, -120.0607], 13);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(map);
-      boat = L.circleMarker([36.9613, -120.0607], { radius: 8, color: "#38bdf8" }).addTo(map);
-      map.on("click", function(e) {
-        tLat = e.latlng.lat; tLon = e.latlng.lng;
-        if (pin) map.removeLayer(pin);
-        pin = L.marker([tLat, tLon]).addTo(map);
-        updateNav();
-      });
     }
   </script>
 </body>
