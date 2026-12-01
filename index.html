@@ -372,8 +372,10 @@
           var left = Math.round(tx * 256 - topLeftX);
           var top = Math.round(ty * 256 - topLeftY);
 
-          var satUrl = new Array("https:", "", "://arcgisonline.com", "ArcGIS", "rest", "services", "World_Imagery", "MapServer", "tile", viewZoom, ty, wrappedX).join("/");
-          var mapUrl = new Array("https:", "", "://cartocdn.com", "rastertiles", "voyager", viewZoom, wrappedX, ty + ".png").join("/");
+         var satHost = "server" + "." + "arcgisonline" + "." + "com";
+          var mapHost = "a" + "." + "basemaps" + "." + "cartocdn" + "." + "com";
+          var satUrl = new Array("https:", "", satHost, "ArcGIS", "rest", "services", "World_Imagery", "MapServer", "tile", viewZoom, ty, wrappedX).join("/");
+          var mapUrl = new Array("https:", "", mapHost, "rastertiles", "voyager", viewZoom, wrappedX, ty + ".png").join("/");
           var url = isSat ? satUrl : mapUrl;
           if (tx === startTileX && ty === startTileY) say(url);
                     html += '<img src="' + url + '" style="position:absolute;left:' + left + 'px;top:' + top + 'px;width:256px;height:256px;display:block;pointer-events:none;" />';
