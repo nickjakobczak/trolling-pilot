@@ -482,7 +482,7 @@
       viewLat = next.lat; viewLon = next.lon;
       renderMap();
     }
-    function endDrag(x, y) {
+  function endDrag(x, y) {
       if (dragging && !moved) {
         var rect = mapWrap.getBoundingClientRect();
         var centerW = latLonToWorld(viewLat, viewLon, viewZoom);
@@ -490,4 +490,27 @@
         var tapY = centerW.y - mapWrap.clientHeight / 2 + (y - rect.top);
         var ll = worldToLatLon(tapX, tapY, viewZoom);
         tLat = ll.lat; tLon = ll.lon;
+        say("Pin dropped: " + tLat.toFixed(4) + ", " + tLon.toFixed(4));
+        drawOverlay();
+        updateNav();
+      }
+      dragging = false;
+    }
 
+    mapWrap.addEventListener("touchstart", function(e) {
+      if (e.touches.length === 1) startDrag(e.touches.item(0).clientX, e.touches.item(0).clientY);
+    }, { passive: true });
+    mapWrap.addEventListener("touchmove", function(e) {
+      if (e.touches.length === 1) moveDrag(e.touches.item(0).clientX, e.touches.item(0).clientY);
+    }, { passive: true });
+    mapWrap.addEventListener("touchend", function(e) {
+      if (e.changedTouches.length === 1) endDrag(e.changedTouches.item(0).clientX, e.changedTouches.item(0).clientY);
+    });
+    mapWrap.addEventListener("mousedown", function(e) { startDrag(e.clientX, e.clientY); });
+    window.addEventListener("mousemove", function(e) { moveDrag(e.clientX, e.clientY); });
+    window.addEventListener("mouseup", function(e) { if (dragging) endDrag(e.clientX, e.clientY); });
+
+    resizeMap();
+  </script>
+</body>
+</html>
