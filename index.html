@@ -1,1 +1,230 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trolling Pilot v3.0</title>
+  <link rel="stylesheet" href="https://cloudflare.com" />
+  <style>
+    body { margin: 0; font-family: sans-serif; background: #111827; color: #fff; }
+    #top { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #1f2937; }
+    button { padding: 12px 16px; border: none; border-radius: 8px; font-weight: bold; font-size: 14px; color: #fff; background: #2563eb; cursor: pointer; }
+    #status { padding: 8px 12px; background: #0f172a; color: #38bdf8; font-size: 13px; }
+
+    /* Dedicated Isolated Compass Bar */
+    #compassBar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; background: #172033; border-top: 1px solid #334155; border-bottom: 1px solid #334155;
+    }
+    #compassLeft { display: flex; align-items: center; gap: 14px; }
+    #compassDial {
+      position: relative; width: 72px; height: 72px; border-radius: 50%;
+      border: 2px solid #38bdf8; background: #0b1120;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: inset 0 0 8px rgba(0,0,0,0.8);
+    }
+    .dial-mark { position: absolute; font-size: 9px; font-weight: bold; color: #64748b; }
+    .dial-n { top: 2px; color: #ef4444; }
+    .dial-s { bottom: 2px; }
+    .dial-e { right: 4px; }
+    .dial-w { left: 4px; }
+
+    #compassNeedle {
+      width: 56px; height: 56px;
+      display: flex; align-items: center; justify-content: center;
+      transition: transform 0.1s linear;
+    }
+    #compassDeg { font-size: 20px; font-weight: bold; color: #f8fafc; }
+    #compassSub { font-size: 11px; color: #94a3b8; }
+
+    #lakeRow { display: flex; gap: 6px; padding: 8px; background: #1f2937; }
+    #lakeSelect { flex: 1; padding: 10px; background: #111827; color: #fff; border: 1px solid #4b5563; border-radius: 8px; font-size: 14px; }
+    #layerBtn { background: #374151; padding: 10px 12px; font-size: 13px; }
+
+    #map { height: 43vh; min-height: 230px; width: 100%; background: #1e293b; color: #94a3b8; display: flex; align-items: center; justify-content: center; }
+
+    #info { display: flex; justify-content: space-around; padding: 10px; background: #1f2937; font-size: 13px; text-align: center; }
+    #pad { padding: 12px 12px 28px 12px; display: flex; flex-direction: column; gap: 10px; }
+    #modeBtn { width: 100%; background: #d97706; padding: 14px; }
+    .row { display: flex; gap: 10px; }
+    .steer { flex: 1; background: #374151; padding: 20px; font-size: 18px; user-select: none; -webkit-user-select: none; }
+    .steer:active { background: #2563eb; }
+  </style>
+</head>
+<body>
+
+  <div id="top">
+    <b>Trolling Pilot</b>
+    <button id="bleBtn" onclick="doBle()">Connect ESP32</button>
+  </div>
+  <div id="status">v3.0 Ready</div>
+
+  <!-- Dedicated Compass UI with Green Line + Red Arrowhead -->
+  <div id="compassBar">
+    <div id="compassLeft">
+      <div id="compassDial">
+        <span class="dial-mark dial-n">N</span>
+        <span class="dial-mark dial-s">S</span>
+        <span class="dial-mark dial-e">E</span>
+        <span class="dial-mark dial-w">W</span>
+        <div id="compassNeedle">
+          <svg width="56" height="56" viewBox="0 0 56 56">
+            <!-- Green Shaft (Line) -->
+            <line x1="28" y1="48" x2="28" y2="16" stroke="#22c55e" stroke-width="4" stroke-linecap="round" />
+            <!-- Center Pivot Dot -->
+            <circle cx="28" cy="28" r="3.5" fill="#f8fafc" />
+            <!-- Red Arrowhead Tip -->
+            <polygon points="28,4 20,18 36,18" fill="#ef4444" />
+          </svg>
+        </div>
+      </div>
+      <div>
+        <div id="compassDeg">--° N</div>
+        <div id="compassSub">Green/Red = Bow Heading</div>
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:11px;color:#94a3b8;">TARGET BEARING</div>
+      <div id="targetBrngBig" style="font-size:20px;font-weight:bold;color:#fbbf24;">--°</div>
+    </div>
+  </div>
+
+  <div id="lakeRow">
+    <select id="lakeSelect" onchange="pickLake()">
+      <option value="gps">Current GPS Location</option>
+      <option value="37.6085,-120.2680,13">Lake McClure</option>
+      <option value="37.0580,-121.1150,13">San Luis Reservoir</option>
+      <option value="37.0150,-119.6750,13">Millerton Lake</option>
+      <option value="37.1150,-119.8850,14">Hensley Lake</option>
+      <option value="37.2180,-119.9850,14">Eastman Lake</option>
+      <option value="37.1360,-119.3080,14">Shaver Lake</option>
+      <option value="37.2350,-119.2050,14">Huntington Lake</option>
+      <option value="37.2650,-118.9650,14">Florence Lake</option>
+      <option value="37.3750,-118.9750,14">Lake Thomas A. Edison</option>
+      <option value="37.0120,-118.9680,14">Wishon Reservoir</option>
+      <option value="37.0880,-118.9720,14">Courtright Reservoir</option>
+    </select>
+    <button id="layerBtn" onclick="toggleLayer()">Map / Sat</button>
+  </div>
+
+  <div id="map">Loading map...</div>
+
+  <div id="info">
+    <div>GPS: <b id="gpsVal">--</b></div>
+    <div>Hdg/Tgt: <b id="hdgVal">--</b></div>
+    <div>Dist: <b id="distVal">--</b></div>
+  </div>
+
+  <div id="pad">
+    <button id="modeBtn" onclick="toggleMode()">MODE: MANUAL OVERRIDE</button>
+    <div class="row">
+      <button class="steer" id="lBtn">LEFT</button>
+      <button class="steer" id="rBtn">RIGHT</button>
+    </div>
+  </div>
+
+  <!-- SCRIPT 1: Isolated BLE & Steering -->
+  <script>
+    var SVC = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    var CHR = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+    var bleChar = null, autoMode = false;
+    var cLat = null, cLon = null, cHdg = null, tLat = null, tLon = null;
+
+    function say(t) { document.getElementById("status").innerText = t; }
+
+    async function doBle() {
+      say("Scanning...");
+      if (!navigator.bluetooth) { say("No Web Bluetooth in this browser"); return; }
+      try {
+        var dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [SVC] });
+        say("Connecting...");
+        var srv = await dev.gatt.connect();
+        var svc = await srv.getPrimaryService(SVC);
+        bleChar = await svc.getCharacteristic(CHR);
+        document.getElementById("bleBtn").style.background = "#059669";
+        document.getElementById("bleBtn").innerText = "Connected";
+        say("Connected to " + (dev.name || "ESP32"));
+      } catch (e) {
+        say("BLE: " + e.message);
+      }
+    }
+
+    function send(cmd) {
+      if (bleChar) bleChar.writeValueWithoutResponse(new TextEncoder().encode(cmd)).catch(function(){});
+    }
+
+    function toggleMode() {
+      autoMode = !autoMode;
+      var b = document.getElementById("modeBtn");
+      if (autoMode && tLat === null) { say("Tap map to drop pin first"); autoMode = false; return; }
+      b.innerText = autoMode ? "MODE: GPS AUTOPILOT" : "MODE: MANUAL OVERRIDE";
+      b.style.background = autoMode ? "#059669" : "#d97706";
+      if (!autoMode) send("STOP");
+    }
+
+    var tmr = null;
+    function go(d) { if (!autoMode) { send(d); tmr = setInterval(function(){ send(d); }, 150); } }
+    function halt() { clearInterval(tmr); if (!autoMode) send("STOP"); }
+    document.getElementById("lBtn").ontouchstart = function(e){ e.preventDefault(); go("MAN:L"); };
+    document.getElementById("rBtn").ontouchstart = function(e){ e.preventDefault(); go("MAN:R"); };
+    document.getElementById("lBtn").ontouchend = halt;
+    document.getElementById("rBtn").ontouchend = halt;
+    document.getElementById("lBtn").onmousedown = function(){ go("MAN:L"); };
+    document.getElementById("rBtn").onmousedown = function(){ go("MAN:R"); };
+    document.getElementById("lBtn").onmouseup = halt;
+    document.getElementById("rBtn").onmouseup = halt;
+  </script>
+
+  <!-- SCRIPT 2: Isolated Compass Module -->
+  <script>
+    var hasCompass = false;
+
+    function getCardinal(deg) {
+      var dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      return dirs.at(Math.round(deg / 45) % 8);
+    }
+
+    function setCompassHeading(deg) {
+      cHdg = deg;
+      var rounded = Math.round(deg);
+      // Points in the compass direction the top of your phone is facing (0° = N, 90° = E, etc.)
+      document.getElementById("compassNeedle").style.transform = "rotate(" + rounded + "deg)";
+      document.getElementById("compassDeg").innerText = rounded + "° " + getCardinal(rounded);
+      var arrowEl = document.getElementById("boatArrow");
+      if (arrowEl) arrowEl.style.transform = "rotate(" + rounded + "deg)";
+      if (typeof updateNav === "function") updateNav();
+    }
+
+    function onPhoneOrientation(e) {
+      var heading = null;
+      if (e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null) {
+        heading = e.webkitCompassHeading;
+      } else if (e.absolute === true && e.alpha !== null) {
+        heading = (360 - e.alpha) % 360;
+      } else if (e.alpha !== null && !hasCompass) {
+        heading = (360 - e.alpha) % 360;
+      }
+      if (heading !== null && !isNaN(heading)) {
+        hasCompass = true;
+        setCompassHeading(heading);
+      }
+    }
+
+    if ("ondeviceorientationabsolute" in window) {
+      window.addEventListener("deviceorientationabsolute", onPhoneOrientation, true);
+    } else if ("ondeviceorientation" in window) {
+      window.addEventListener("deviceorientation", onPhoneOrientation, true);
+    }
+  </script>
+
+  <!-- SCRIPT 3: Isolated Map & GPS Navigation Module -->
+  <script>
+    var map = null, boat = null, pin = null, line = null, centered = false;
+    var streetLayer = null, satLayer = null, isSat = false;
+
+    function loadFallbackLeaflet() {
+      say("Loading backup map engine...");
+      var s = document.createElement("script");
+      s.src = "https://jsdelivr.net";
+      s.onload = initMap;
 
