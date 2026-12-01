@@ -3,10 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trolling Motor GPS & Manual Pilot</title>
-  
+  <title>Trolling Motor Pilot v2.2</title>
   <link rel="stylesheet" href="https://unpkg.com" />
-  
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
     html, body {
@@ -14,48 +12,42 @@
       background: #111827;
       color: #f9fafb;
       overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
     }
-    body {
-      display: flex;
-      flex-direction: column;
-    }
-    
     #header {
       display: flex; justify-content: space-between; align-items: center;
       padding: 12px 14px; background: #1f2937; border-bottom: 1px solid #374151;
-      position: relative; z-index: 9999;
     }
     #header h1 { font-size: 16px; font-weight: 700; }
     .btn {
       border: none; border-radius: 8px; padding: 12px 16px; font-weight: 600;
-      font-size: 14px; cursor: pointer; touch-action: manipulation;
+      font-size: 14px; cursor: pointer;
     }
-    #bleBtn { background: #2563eb; color: white; position: relative; z-index: 10000; }
+    #bleBtn { background: #2563eb; color: white; }
     #bleBtn.connected { background: #059669; }
 
-    /* Lake Selector Bar */
+    #statusBanner {
+      background: #0f172a; color: #94a3b8; font-size: 12px;
+      padding: 6px 14px; border-bottom: 1px solid #334155;
+    }
+
     #lakeBar {
       display: flex; align-items: center; gap: 8px;
       padding: 8px 14px; background: #111827; border-bottom: 1px solid #374151;
-      position: relative; z-index: 9998;
     }
-    #lakeBar label { font-size: 12px; font-weight: 600; color: #9ca3af; white-space: nowrap; }
+    #lakeBar label { font-size: 12px; font-weight: 600; color: #9ca3af; }
     #lakeSelect {
       flex: 1; background: #1f2937; color: #f9fafb; border: 1px solid #4b5563;
       border-radius: 8px; padding: 8px 10px; font-size: 14px; font-weight: 600;
     }
 
-    /* Map Container & Floating Re-Center Button */
-    #mapWrap { position: relative; height: 46dvh; min-height: 240px; width: 100%; z-index: 1; }
-    #map { height: 100%; width: 100%; z-index: 1; }
+    #mapWrap { position: relative; height: 45dvh; min-height: 240px; width: 100%; }
+    #map { height: 100%; width: 100%; }
     #locateBtn {
-      position: absolute; top: 12px; right: 12px; z-index: 500;
+      position: absolute; top: 12px; right: 12px; z-index: 900;
       background: #1f2937; color: #f9fafb; border: 1px solid #4b5563;
       border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 600;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.4); cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
     }
-    #locateBtn:active { background: #2563eb; }
 
     #telemetry {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
@@ -70,18 +62,12 @@
       padding: 12px 12px 28px 12px; background: #111827;
       display: flex; flex-direction: column; gap: 10px;
     }
-    #modeBtn {
-      width: 100%; padding: 14px; font-size: 15px; background: #d97706; color: white;
-    }
+    #modeBtn { width: 100%; padding: 14px; font-size: 15px; background: #d97706; color: white; }
     #modeBtn.auto { background: #059669; }
-    
     .steer-row { display: flex; gap: 10px; }
-    .steer-btn {
-      flex: 1; padding: 20px; font-size: 20px; background: #374151; color: white;
-      user-select: none; -webkit-user-select: none; touch-action: manipulation;
-    }
-    .steer-btn:active { background: #2563eb; transform: scale(0.98); }
-    .steer-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .steer-btn { flex: 1; padding: 20px; font-size: 20px; background: #374151; color: white; }
+    .steer-btn:active { background: #2563eb; }
+    .steer-btn:disabled { opacity: 0.4; }
   </style>
 </head>
 <body>
@@ -91,10 +77,12 @@
     <button id="bleBtn" class="btn" type="button">Connect ESP32</button>
   </div>
 
+  <div id="statusBanner">v2.2 Ready — Locating your current GPS...</div>
+
   <div id="lakeBar">
-    <label for="lakeSelect">🏞️ Lake:</label>
+    <label for="lakeSelect">🏞️ Map:</label>
     <select id="lakeSelect">
-      <option value="gps">📍 Current GPS Location</option>
+      <option value="gps">📍 Current GPS Location (Anywhere)</option>
       <option value="37.6085,-120.2680,13">Lake McClure</option>
       <option value="37.0580,-121.1150,13">San Luis Reservoir</option>
       <option value="37.0150,-119.6750,13">Millerton Lake</option>
@@ -144,63 +132,65 @@
     let bleDevice = null;
     let bleCharacteristic = null;
     let isAutoMode = false;
-
     let curLat = null, curLon = null, curHeading = null;
     let targetLat = null, targetLon = null;
     let hasCenteredOnce = false;
 
-    // 1. Bluetooth Low Energy (BLE) Connection
-    async function connectBLE() {
+    function setStatus(msg) {
+      document.getElementById('statusBanner').textContent = msg;
+    }
+
+    document.getElementById('bleBtn').onclick = async function() {
       const bleBtn = document.getElementById('bleBtn');
+      setStatus("Button tapped! Checking Web Bluetooth...");
+
       if (!navigator.bluetooth) {
-        alert("Web Bluetooth is blocked in this browser. Make sure you are in Google Chrome on an HTTPS link.");
+        setStatus("ERROR: navigator.bluetooth missing (Use Chrome on HTTPS)");
+        alert("Web Bluetooth not available here. Make sure you are in Google Chrome on HTTPS.");
         return;
       }
 
       try {
         bleBtn.textContent = "Scanning...";
+        setStatus("Opening Bluetooth device picker...");
         bleDevice = await navigator.bluetooth.requestDevice({
           acceptAllDevices: true,
           optionalServices: [SERVICE_UUID]
         });
 
         bleBtn.textContent = "Connecting...";
+        setStatus("Connecting to " + (bleDevice.name || "device") + "...");
         const server = await bleDevice.gatt.connect();
         const service = await server.getPrimaryService(SERVICE_UUID);
         bleCharacteristic = await service.getCharacteristic(CHAR_UUID);
 
         bleBtn.textContent = "Connected";
         bleBtn.classList.add('connected');
+        setStatus("Connected to " + (bleDevice.name || "ESP32") + "!");
 
         bleDevice.addEventListener('gattserverdisconnected', () => {
           bleBtn.textContent = "Connect ESP32";
           bleBtn.classList.remove('connected');
           bleCharacteristic = null;
+          setStatus("Disconnected from ESP32");
         });
       } catch (err) {
         bleBtn.textContent = "Connect ESP32";
-        alert("BLE Status: " + err.message);
+        setStatus("BLE Error: " + err.message);
       }
-    }
-
-    document.getElementById('bleBtn').addEventListener('click', connectBLE);
+    };
 
     async function sendCommand(cmdString) {
       if (!bleCharacteristic) return;
       try {
-        const encoder = new TextEncoder();
-        await bleCharacteristic.writeValueWithoutResponse(encoder.encode(cmdString));
-      } catch (e) {
-        console.warn("BLE write skipped:", e);
-      }
+        await bleCharacteristic.writeValueWithoutResponse(new TextEncoder().encode(cmdString));
+      } catch (e) {}
     }
 
-    // 2. Manual Override & Left/Right Buttons
-    function toggleMode() {
+    document.getElementById('modeBtn').onclick = function() {
       const modeBtn = document.getElementById('modeBtn');
       const leftBtn = document.getElementById('leftBtn');
       const rightBtn = document.getElementById('rightBtn');
-
       isAutoMode = !isAutoMode;
       if (isAutoMode) {
         if (targetLat === null) {
@@ -219,9 +209,7 @@
         rightBtn.disabled = false;
         sendCommand("STOP");
       }
-    }
-
-    document.getElementById('modeBtn').addEventListener('click', toggleMode);
+    };
 
     let manualInterval = null;
     function startSteer(dir) {
@@ -245,7 +233,6 @@
       rightBtn.addEventListener(evt, stopSteer);
     });
 
-    // 3. Phone GPS Tracking & Bearing Math
     function toRad(deg) { return deg * Math.PI / 180; }
     function toDeg(rad) { return rad * 180 / Math.PI; }
 
@@ -255,7 +242,6 @@
       const dLon = toRad(lon2 - lon1);
       const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
       const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
       const y = Math.sin(dLon) * Math.cos(toRad(lat2));
       const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
                 Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
@@ -265,4 +251,10 @@
 
     let map = null, boatMarker = null, targetMarker = null, navLine = null;
 
-    function jumpToLake() {
+    document.getElementById('lakeSelect').onchange = function() {
+      const val = this.value;
+      if (val === "gps") {
+        centerOnBoat();
+        return;
+      }
+      const [lat, lon, zoom] = val.split(',').map(Number);
