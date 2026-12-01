@@ -23,7 +23,7 @@
     
     #header {
       display: flex; justify-content: space-between; align-items: center;
-      padding: 12px 14px; background: #1f2937; border-bottom: 1px solid #374151;
+      padding: 10px 14px; background: #1f2937; border-bottom: 1px solid #374151;
       position: sticky; top: 0; z-index: 1000;
     }
     #header h1 { font-size: 16px; font-weight: 700; }
@@ -34,8 +34,27 @@
     #bleBtn { background: #2563eb; color: white; }
     #bleBtn.connected { background: #059669; }
 
-    /* Fixed responsive map height so controls are always visible & scrollable on phones */
-    #map { height: 48dvh; min-height: 240px; width: 100%; z-index: 1; }
+    /* Lake Selector Bar */
+    #lakeBar {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 14px; background: #111827; border-bottom: 1px solid #374151;
+    }
+    #lakeBar label { font-size: 12px; font-weight: 600; color: #9ca3af; white-space: nowrap; }
+    #lakeSelect {
+      flex: 1; background: #1f2937; color: #f9fafb; border: 1px solid #4b5563;
+      border-radius: 8px; padding: 8px 10px; font-size: 14px; font-weight: 600;
+    }
+
+    /* Map Container & Floating Re-Center Button */
+    #mapWrap { position: relative; height: 48dvh; min-height: 250px; width: 100%; }
+    #map { height: 100%; width: 100%; z-index: 1; }
+    #locateBtn {
+      position: absolute; top: 12px; right: 12px; z-index: 500;
+      background: #1f2937; color: #f9fafb; border: 1px solid #4b5563;
+      border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 600;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4); cursor: pointer;
+    }
+    #locateBtn:active { background: #2563eb; }
 
     #telemetry {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
@@ -71,7 +90,28 @@
     <button id="bleBtn" class="btn" type="button" onclick="connectBLE()">Connect ESP32</button>
   </div>
 
-  <div id="map"></div>
+  <div id="lakeBar">
+    <label for="lakeSelect">🏞️ Lake:</label>
+    <select id="lakeSelect" onchange="jumpToLake()">
+      <option value="gps">📍 Current GPS Location</option>
+      <option value="37.6085,-120.2680,13">Lake McClure</option>
+      <option value="37.0580,-121.1150,13">San Luis Reservoir</option>
+      <option value="37.0150,-119.6750,13">Millerton Lake</option>
+      <option value="37.1150,-119.8850,14">Hensley Lake</option>
+      <option value="37.2180,-119.9850,14">Eastman Lake</option>
+      <option value="37.1360,-119.3080,14">Shaver Lake</option>
+      <option value="37.2350,-119.2050,14">Huntington Lake (Lakeshore)</option>
+      <option value="37.2650,-118.9650,14">Florence Lake</option>
+      <option value="37.3750,-118.9750,14">Lake Thomas A. Edison</option>
+      <option value="37.0120,-118.9680,14">Wishon Reservoir</option>
+      <option value="37.0880,-118.9720,14">Courtright Reservoir</option>
+    </select>
+  </div>
+
+  <div id="mapWrap">
+    <div id="map"></div>
+    <button id="locateBtn" type="button" onclick="centerOnBoat()">📍 My Location</button>
+  </div>
 
   <div id="telemetry">
     <div class="stat-box">
@@ -106,12 +146,13 @@
 
     let curLat = null, curLon = null, curHeading = null;
     let targetLat = null, targetLon = null;
+    let hasCenteredOnce = false;
 
-    // 1. Bluetooth Low Energy (BLE) Connection (Defined first so button ALWAYS works)
+    // 1. Bluetooth Low Energy (BLE) Connection
     async function connectBLE() {
       const bleBtn = document.getElementById('bleBtn');
       if (!navigator.bluetooth) {
-        alert("Web Bluetooth is blocked in this browser. Make sure you are in Google Chrome (not Samsung Internet or an in-app browser) on an HTTPS link.");
+        alert("Web Bluetooth is blocked in this browser. Make sure you are in Google Chrome on an HTTPS link.");
         return;
       }
 
@@ -160,7 +201,7 @@
       isAutoMode = !isAutoMode;
       if (isAutoMode) {
         if (targetLat === null) {
-          alert("Tap the map to set a destination pin first!");
+          alert("Tap anywhere on the map to drop a destination pin first!");
           isAutoMode = false;
           return;
         }
@@ -219,52 +260,9 @@
 
     let map = null, boatMarker = null, targetMarker = null, navLine = null;
 
-    function updateNavigation() {
-      if (curLat === null || targetLat === null) return;
-
-      if (map && typeof L !== 'undefined') {
-        if (navLine) map.removeLayer(navLine);
-        navLine = L.polyline([[curLat, curLon], [targetLat, targetLon]], { color: '#fbbf24', dashArray: '5, 8' }).addTo(map);
+    function jumpToLake() {
+      const val = document.getElementById('lakeSelect').value;
+      if (val === "gps") {
+        centerOnBoat();
+        return;
       }
-
-      const { dist, brng } = calcDistanceAndBearing(curLat, curLon, targetLat, targetLon);
-      const hdgDisplay = curHeading !== null ? Math.round(curHeading) : "--";
-
-      document.getElementById('hdgVal').textContent = `${hdgDisplay}° / ${Math.round(brng)}°`;
-      document.getElementById('distVal').textContent = `${Math.round(dist)} m`;
-
-      if (isAutoMode && curHeading !== null) {
-        if (dist < 3.0) {
-          sendCommand("HOLD");
-        } else {
-          let error = ((brng - curHeading + 540) % 360) - 180;
-          sendCommand(`AUTO:${Math.round(error)}`);
-        }
-      }
-    }
-
-    if ("geolocation" in navigator) {
-      navigator.geolocation.watchPosition((pos) => {
-        curLat = pos.coords.latitude;
-        curLon = pos.coords.longitude;
-        if (pos.coords.heading !== null && !isNaN(pos.coords.heading)) {
-          curHeading = pos.coords.heading;
-        }
-
-        document.getElementById('gpsVal').textContent = `${curLat.toFixed(5)}, ${curLon.toFixed(5)}`;
-        if (boatMarker) boatMarker.setLatLng([curLat, curLon]);
-        if (map && !targetMarker) map.setView([curLat, curLon]);
-        updateNavigation();
-      }, (err) => {
-        document.getElementById('gpsVal').textContent = "GPS Err: " + err.message;
-      }, { enableHighAccuracy: true, maximumAge: 1000 });
-    }
-  </script>
-
-  <!-- Load Leaflet last so buttons always work immediately -->
-  <script src="https://unpkg.com" onload="initMap()"></script>
-  <script>
-    function initMap() {
-      // Centered on Madera / Millerton Lake / Hensley Lake / Eastman Lake area
-      map = L.map('map').setView([37.015, -119.675], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
