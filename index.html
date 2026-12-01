@@ -5,14 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Trolling Motor GPS & Manual Pilot</title>
   
-  <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com" />
   
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
     body { display: flex; flex-direction: column; height: 100vh; background: #111827; color: #f9fafb; overflow: hidden; }
     
-    /* Top Status Bar */
     #header {
       display: flex; justify-content: space-between; align-items: center;
       padding: 10px 14px; background: #1f2937; border-bottom: 1px solid #374151;
@@ -25,10 +23,8 @@
     #bleBtn { background: #2563eb; color: white; }
     #bleBtn.connected { background: #059669; }
 
-    /* Map Area */
     #map { flex: 1; width: 100%; z-index: 1; }
 
-    /* Telemetry HUD */
     #telemetry {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
       padding: 8px 12px; background: #1f2937; border-top: 1px solid #374151;
@@ -38,7 +34,6 @@
     .stat-label { color: #9ca3af; font-size: 10px; text-transform: uppercase; }
     .stat-val { font-weight: 700; font-size: 13px; margin-top: 2px; color: #38bdf8; }
 
-    /* Controls Panel */
     #controls {
       padding: 12px; background: #111827; display: flex; flex-direction: column; gap: 10px;
     }
@@ -60,7 +55,7 @@
 
   <div id="header">
     <h1>🚤 Trolling Pilot</h1>
-    <button id="bleBtn" class="btn">Connect ESP32</button>
+    <button id="bleBtn" class="btn" type="button">Connect ESP32</button>
   </div>
 
   <div id="map"></div>
@@ -81,17 +76,15 @@
   </div>
 
   <div id="controls">
-    <button id="modeBtn" class="btn">MODE: MANUAL OVERRIDE</button>
+    <button id="modeBtn" class="btn" type="button">MODE: MANUAL OVERRIDE</button>
     <div class="steer-row">
-      <button id="leftBtn" class="btn steer-btn">◀ LEFT</button>
-      <button id="rightBtn" class="btn steer-btn">RIGHT ▶</button>
+      <button id="leftBtn" class="btn steer-btn" type="button">◀ LEFT</button>
+      <button id="rightBtn" class="btn steer-btn" type="button">RIGHT ▶</button>
     </div>
   </div>
 
-  <!-- Leaflet JS -->
   <script src="https://unpkg.com"></script>
   <script>
-    // --- BLE UUIDs (Must match Arduino code) ---
     const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     const CHAR_UUID    = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
 
@@ -99,11 +92,10 @@
     let bleCharacteristic = null;
     let isAutoMode = false;
 
-    // Navigation State
     let curLat = null, curLon = null, curHeading = null;
     let targetLat = null, targetLon = null;
 
-    // --- 1. Initialize Leaflet Map (Default: Millerton Lake, CA) ---
+    // 1. Initialize Leaflet Map (Default: Millerton Lake, CA)
     const map = L.map('map').setView([37.015, -119.675], 14);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
@@ -117,7 +109,6 @@
     let targetMarker = null;
     let navLine = null;
 
-    // Tap map to set GPS waypoint
     map.on('click', (e) => {
       targetLat = e.latlng.lat;
       targetLon = e.latlng.lng;
@@ -127,14 +118,22 @@
       updateNavigation();
     });
 
-    // --- 2. Bluetooth Low Energy (BLE) Connection ---
+    // 2. Bluetooth Low Energy (BLE) Connection
     const bleBtn = document.getElementById('bleBtn');
     bleBtn.addEventListener('click', async () => {
+      if (!navigator.bluetooth) {
+        alert("Web Bluetooth is NOT supported in this browser. Make sure you opened this in Google Chrome on Android or Windows.");
+        return;
+      }
+
       try {
+        bleBtn.textContent = "Scanning...";
         bleDevice = await navigator.bluetooth.requestDevice({
-          filters: [{ name: 'NanoESP32-Troller' }],
+          acceptAllDevices: true,
           optionalServices: [SERVICE_UUID]
         });
+
+        bleBtn.textContent = "Connecting...";
         const server = await bleDevice.gatt.connect();
         const service = await server.getPrimaryService(SERVICE_UUID);
         bleCharacteristic = await service.getCharacteristic(CHAR_UUID);
@@ -148,6 +147,7 @@
           bleCharacteristic = null;
         });
       } catch (err) {
+        bleBtn.textContent = "Connect ESP32";
         alert("BLE Error: " + err.message);
       }
     });
@@ -162,12 +162,11 @@
       }
     }
 
-    // --- 3. Phone GPS Tracking & Bearing Math ---
+    // 3. Phone GPS Tracking & Bearing Math
     if ("geolocation" in navigator) {
       navigator.geolocation.watchPosition((pos) => {
         curLat = pos.coords.latitude;
         curLon = pos.coords.longitude;
-        // Use GPS course-over-ground if moving, fallback to 0
         if (pos.coords.heading !== null && !isNaN(pos.coords.heading)) {
           curHeading = pos.coords.heading;
         }
@@ -186,7 +185,7 @@
     function toDeg(rad) { return rad * 180 / Math.PI; }
 
     function calcDistanceAndBearing(lat1, lon1, lat2, lon2) {
-      const R = 6371000; // Earth radius in meters
+      const R = 6371000;
       const dLat = toRad(lat2 - lat1);
       const dLon = toRad(lon2 - lon1);
       const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
@@ -211,19 +210,17 @@
       document.getElementById('hdgVal').textContent = `${hdgDisplay}° / ${Math.round(brng)}°`;
       document.getElementById('distVal').textContent = `${Math.round(dist)} m`;
 
-      // If in AUTO mode, send heading error to ESP32
       if (isAutoMode && curHeading !== null) {
         if (dist < 3.0) {
-          sendCommand("HOLD"); // Within 3 meters of target
+          sendCommand("HOLD");
         } else {
-          // Calculate shortest turn angle (-180 to +180)
           let error = ((brng - curHeading + 540) % 360) - 180;
           sendCommand(`AUTO:${Math.round(error)}`);
         }
       }
     }
 
-    // --- 4. Manual Override & Left/Right Buttons ---
+    // 4. Manual Override & Left/Right Buttons
     const modeBtn = document.getElementById('modeBtn');
     const leftBtn = document.getElementById('leftBtn');
     const rightBtn = document.getElementById('rightBtn');
@@ -249,7 +246,6 @@
       }
     });
 
-    // Manual hold-to-steer logic
     let manualInterval = null;
     function startSteer(dir) {
       if (isAutoMode) return;
@@ -267,3 +263,8 @@
     });
     ['mouseup', 'mouseleave', 'touchend'].forEach(evt => {
       leftBtn.addEventListener(evt, stopSteer);
+      rightBtn.addEventListener(evt, stopSteer);
+    });
+  </script>
+</body>
+</html>
