@@ -23,21 +23,22 @@
     
     #header {
       display: flex; justify-content: space-between; align-items: center;
-      padding: 10px 14px; background: #1f2937; border-bottom: 1px solid #374151;
-      position: sticky; top: 0; z-index: 1000;
+      padding: 12px 14px; background: #1f2937; border-bottom: 1px solid #374151;
+      position: relative; z-index: 9999;
     }
     #header h1 { font-size: 16px; font-weight: 700; }
     .btn {
-      border: none; border-radius: 8px; padding: 10px 14px; font-weight: 600;
+      border: none; border-radius: 8px; padding: 12px 16px; font-weight: 600;
       font-size: 14px; cursor: pointer; touch-action: manipulation;
     }
-    #bleBtn { background: #2563eb; color: white; }
+    #bleBtn { background: #2563eb; color: white; position: relative; z-index: 10000; }
     #bleBtn.connected { background: #059669; }
 
     /* Lake Selector Bar */
     #lakeBar {
       display: flex; align-items: center; gap: 8px;
       padding: 8px 14px; background: #111827; border-bottom: 1px solid #374151;
+      position: relative; z-index: 9998;
     }
     #lakeBar label { font-size: 12px; font-weight: 600; color: #9ca3af; white-space: nowrap; }
     #lakeSelect {
@@ -46,7 +47,7 @@
     }
 
     /* Map Container & Floating Re-Center Button */
-    #mapWrap { position: relative; height: 48dvh; min-height: 250px; width: 100%; }
+    #mapWrap { position: relative; height: 46dvh; min-height: 240px; width: 100%; z-index: 1; }
     #map { height: 100%; width: 100%; z-index: 1; }
     #locateBtn {
       position: absolute; top: 12px; right: 12px; z-index: 500;
@@ -87,12 +88,12 @@
 
   <div id="header">
     <h1>🚤 Trolling Pilot</h1>
-    <button id="bleBtn" class="btn" type="button" onclick="connectBLE()">Connect ESP32</button>
+    <button id="bleBtn" class="btn" type="button">Connect ESP32</button>
   </div>
 
   <div id="lakeBar">
     <label for="lakeSelect">🏞️ Lake:</label>
-    <select id="lakeSelect" onchange="jumpToLake()">
+    <select id="lakeSelect">
       <option value="gps">📍 Current GPS Location</option>
       <option value="37.6085,-120.2680,13">Lake McClure</option>
       <option value="37.0580,-121.1150,13">San Luis Reservoir</option>
@@ -110,7 +111,7 @@
 
   <div id="mapWrap">
     <div id="map"></div>
-    <button id="locateBtn" type="button" onclick="centerOnBoat()">📍 My Location</button>
+    <button id="locateBtn" type="button">📍 My Location</button>
   </div>
 
   <div id="telemetry">
@@ -129,7 +130,7 @@
   </div>
 
   <div id="controls">
-    <button id="modeBtn" class="btn" type="button" onclick="toggleMode()">MODE: MANUAL OVERRIDE</button>
+    <button id="modeBtn" class="btn" type="button">MODE: MANUAL OVERRIDE</button>
     <div class="steer-row">
       <button id="leftBtn" class="btn steer-btn" type="button">◀ LEFT</button>
       <button id="rightBtn" class="btn steer-btn" type="button">RIGHT ▶</button>
@@ -182,6 +183,8 @@
       }
     }
 
+    document.getElementById('bleBtn').addEventListener('click', connectBLE);
+
     async function sendCommand(cmdString) {
       if (!bleCharacteristic) return;
       try {
@@ -217,6 +220,8 @@
         sendCommand("STOP");
       }
     }
+
+    document.getElementById('modeBtn').addEventListener('click', toggleMode);
 
     let manualInterval = null;
     function startSteer(dir) {
@@ -261,8 +266,3 @@
     let map = null, boatMarker = null, targetMarker = null, navLine = null;
 
     function jumpToLake() {
-      const val = document.getElementById('lakeSelect').value;
-      if (val === "gps") {
-        centerOnBoat();
-        return;
-      }
