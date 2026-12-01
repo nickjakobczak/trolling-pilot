@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trolling Pilot v3.0</title>
-  <link rel="stylesheet" href="https://cloudflare.com" />
+  <title>Trolling Pilot v3.1</title>
   <style>
     body { margin: 0; font-family: sans-serif; background: #111827; color: #fff; }
     #top { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #1f2937; }
@@ -28,20 +27,33 @@
     .dial-s { bottom: 2px; }
     .dial-e { right: 4px; }
     .dial-w { left: 4px; }
-
-    #compassNeedle {
-      width: 56px; height: 56px;
-      display: flex; align-items: center; justify-content: center;
-      transition: transform 0.1s linear;
-    }
+    #compassNeedle { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; transition: transform 0.1s linear; }
     #compassDeg { font-size: 20px; font-weight: bold; color: #f8fafc; }
     #compassSub { font-size: 11px; color: #94a3b8; }
 
+    /* Lake Selector & Layer Toggle */
     #lakeRow { display: flex; gap: 6px; padding: 8px; background: #1f2937; }
     #lakeSelect { flex: 1; padding: 10px; background: #111827; color: #fff; border: 1px solid #4b5563; border-radius: 8px; font-size: 14px; }
     #layerBtn { background: #374151; padding: 10px 12px; font-size: 13px; }
 
-    #map { height: 43vh; min-height: 230px; width: 100%; background: #1e293b; color: #94a3b8; display: flex; align-items: center; justify-content: center; }
+    /* Self-Contained Interactive Map Viewport */
+    #mapWrap {
+      position: relative; height: 44vh; min-height: 250px; width: 100%;
+      background: #0f172a; overflow: hidden; touch-action: none; user-select: none;
+    }
+    #mapCanvas { width: 100%; height: 100%; display: block; }
+    #zoomControls {
+      position: absolute; top: 10px; left: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 10;
+    }
+    .zoomBtn {
+      width: 38px; height: 38px; padding: 0; font-size: 20px; background: rgba(31,41,55,0.9);
+      border: 1px solid #4b5563; border-radius: 8px; color: #fff;
+    }
+    #mapHint {
+      position: absolute; bottom: 8px; left: 10px; font-size: 11px;
+      background: rgba(15,23,42,0.8); padding: 4px 8px; border-radius: 6px; color: #cbd5e1;
+      pointer-events: none;
+    }
 
     #info { display: flex; justify-content: space-around; padding: 10px; background: #1f2937; font-size: 13px; text-align: center; }
     #pad { padding: 12px 12px 28px 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -57,9 +69,9 @@
     <b>Trolling Pilot</b>
     <button id="bleBtn" onclick="doBle()">Connect ESP32</button>
   </div>
-  <div id="status">v3.0 Ready</div>
+  <div id="status">v3.1 Ready</div>
 
-  <!-- Dedicated Compass UI with Green Line + Red Arrowhead -->
+  <!-- Dedicated Compass UI -->
   <div id="compassBar">
     <div id="compassLeft">
       <div id="compassDial">
@@ -69,11 +81,8 @@
         <span class="dial-mark dial-w">W</span>
         <div id="compassNeedle">
           <svg width="56" height="56" viewBox="0 0 56 56">
-            <!-- Green Shaft (Line) -->
             <line x1="28" y1="48" x2="28" y2="16" stroke="#22c55e" stroke-width="4" stroke-linecap="round" />
-            <!-- Center Pivot Dot -->
             <circle cx="28" cy="28" r="3.5" fill="#f8fafc" />
-            <!-- Red Arrowhead Tip -->
             <polygon points="28,4 20,18 36,18" fill="#ef4444" />
           </svg>
         </div>
@@ -104,10 +113,17 @@
       <option value="37.0120,-118.9680,14">Wishon Reservoir</option>
       <option value="37.0880,-118.9720,14">Courtright Reservoir</option>
     </select>
-    <button id="layerBtn" onclick="toggleLayer()">Map / Sat</button>
+    <button id="layerBtn" onclick="toggleLayer()">Sat / Map</button>
   </div>
 
-  <div id="map">Loading map...</div>
+  <div id="mapWrap">
+    <canvas id="mapCanvas"></canvas>
+    <div id="zoomControls">
+      <button class="zoomBtn" onclick="changeZoom(1)">+</button>
+      <button class="zoomBtn" onclick="changeZoom(-1)">−</button>
+    </div>
+    <div id="mapHint">Drag to pan • Tap to drop pin</div>
+  </div>
 
   <div id="info">
     <div>GPS: <b id="gpsVal">--</b></div>
@@ -187,11 +203,9 @@
     function setCompassHeading(deg) {
       cHdg = deg;
       var rounded = Math.round(deg);
-      // Points in the compass direction the top of your phone is facing (0° = N, 90° = E, etc.)
       document.getElementById("compassNeedle").style.transform = "rotate(" + rounded + "deg)";
       document.getElementById("compassDeg").innerText = rounded + "° " + getCardinal(rounded);
-      var arrowEl = document.getElementById("boatArrow");
-      if (arrowEl) arrowEl.style.transform = "rotate(" + rounded + "deg)";
+      if (typeof drawMap === "function") drawMap();
       if (typeof updateNav === "function") updateNav();
     }
 
@@ -213,18 +227,3 @@
     if ("ondeviceorientationabsolute" in window) {
       window.addEventListener("deviceorientationabsolute", onPhoneOrientation, true);
     } else if ("ondeviceorientation" in window) {
-      window.addEventListener("deviceorientation", onPhoneOrientation, true);
-    }
-  </script>
-
-  <!-- SCRIPT 3: Isolated Map & GPS Navigation Module -->
-  <script>
-    var map = null, boat = null, pin = null, line = null, centered = false;
-    var streetLayer = null, satLayer = null, isSat = false;
-
-    function loadFallbackLeaflet() {
-      say("Loading backup map engine...");
-      var s = document.createElement("script");
-      s.src = "https://jsdelivr.net";
-      s.onload = initMap;
-
