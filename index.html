@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trolling Pilot v3.2</title>
+  <title>Trolling Pilot v3.3</title>
   <style>
     body { margin: 0; font-family: sans-serif; background: #111827; color: #fff; }
     #top { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #1f2937; }
@@ -50,6 +50,11 @@
       width: 38px; height: 38px; padding: 0; font-size: 20px; background: rgba(31,41,55,0.9);
       border: 1px solid #4b5563; border-radius: 8px; color: #fff;
     }
+    #gpsBtn {
+      position: absolute; top: 10px; right: 10px; z-index: 10;
+      padding: 8px 12px; font-size: 12px; background: rgba(31,41,55,0.9);
+      border: 1px solid #4b5563; border-radius: 8px; color: #38bdf8;
+    }
     #mapHint {
       position: absolute; bottom: 8px; left: 10px; font-size: 11px; z-index: 10;
       background: rgba(15,23,42,0.85); padding: 4px 8px; border-radius: 6px; color: #cbd5e1;
@@ -70,7 +75,7 @@
     <b>Trolling Pilot</b>
     <button id="bleBtn" onclick="doBle()">Connect ESP32</button>
   </div>
-  <div id="status">v3.2 Ready</div>
+  <div id="status">v3.3 Ready</div>
 
   <!-- Dedicated Compass UI -->
   <div id="compassBar">
@@ -124,11 +129,12 @@
       <button class="zoomBtn" onclick="changeZoom(1)">+</button>
       <button class="zoomBtn" onclick="changeZoom(-1)">−</button>
     </div>
+    <button id="gpsBtn" onclick="startGps(true)">📍 Get GPS</button>
     <div id="mapHint">Drag to pan • Tap to drop pin</div>
   </div>
 
   <div id="info">
-    <div>GPS: <b id="gpsVal">Locating...</b></div>
+    <div>GPS: <b id="gpsVal">Starting...</b></div>
     <div>Hdg/Tgt: <b id="hdgVal">--</b></div>
     <div>Dist: <b id="distVal">--</b></div>
   </div>
@@ -215,14 +221,3 @@
       var heading = null;
       if (e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null) {
         heading = e.webkitCompassHeading;
-      } else if (e.absolute === true && e.alpha !== null) {
-        heading = (360 - e.alpha) % 360;
-      } else if (e.alpha !== null && !hasCompass) {
-        heading = (360 - e.alpha) % 360;
-      }
-      if (heading !== null && !isNaN(heading)) {
-        hasCompass = true;
-        setCompassHeading(heading);
-      }
-    }
-
