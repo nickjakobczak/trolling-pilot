@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Trolling Motor GPS & Manual Pilot</title>
+  
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com" />
+  
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { display: flex; flex-direction: column; height: 100vh; background: #111827; color: #f9fafb; overflow: hidden; }
+    
+    /* Top Status Bar */
+    #header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 14px; background: #1f2937; border-bottom: 1px solid #374151;
+    }
+    #header h1 { font-size: 16px; font-weight: 700; }
+    .btn {
+      border: none; border-radius: 8px; padding: 8px 12px; font-weight: 600;
+      font-size: 14px; cursor: pointer; transition: 0.15s;
+    }
+    #bleBtn { background: #2563eb; color: white; }
+    #bleBtn.connected { background: #059669; }
+
+    /* Map Area */
+    #map { flex: 1; width: 100%; z-index: 1; }
+
+    /* Telemetry HUD */
+    #telemetry {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      padding: 8px 12px; background: #1f2937; border-top: 1px solid #374151;
+      font-size: 12px; text-align: center;
+    }
+    .stat-box { background: #111827; padding: 6px; border-radius: 6px; }
+    .stat-label { color: #9ca3af; font-size: 10px; text-transform: uppercase; }
+    .stat-val { font-weight: 700; font-size: 13px; margin-top: 2px; color: #38bdf8; }
+
+    /* Controls Panel */
+    #controls {
+      padding: 12px; background: #111827; display: flex; flex-direction: column; gap: 10px;
+    }
+    #modeBtn {
+      width: 100%; padding: 12px; font-size: 15px; background: #d97706; color: white;
+    }
+    #modeBtn.auto { background: #059669; }
+    
+    .steer-row { display: flex; gap: 10px; }
+    .steer-btn {
+      flex: 1; padding: 18px; font-size: 22px; background: #374151; color: white;
+      user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    }
+    .steer-btn:active { background: #2563eb; transform: scale(0.98); }
+    .steer-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+  <div id="header">
+    <h1>🚤 Trolling Pilot</h1>
+    <button id="bleBtn" class="btn">Connect ESP32</button>
+  </div>
+
+  <div id="map"></div>
+
+  <div id="telemetry">
+    <div class="stat-box">
+      <div class="stat-label">Current GPS</div>
+      <div class="stat-val" id="gpsVal">Waiting...</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Heading / Target</div>
+      <div class="stat-val" id="hdgVal">--° / --°</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Dist to Pin</div>
+      <div class="stat-val" id="distVal">-- m</div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button id="modeBtn" class="btn">MODE: MANUAL OVERRIDE</button>
+    <div class="steer-row">
+      <button id="leftBtn" class="btn steer-btn">◀ LEFT</button>
+      <button id="rightBtn" class="btn steer-btn">RIGHT ▶</button>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com"></script>
+  <script>
+    // --- BLE UUIDs (Must match Arduino code) ---
+    const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    const CHAR_UUID    = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+    let bleDevice = null;
+    let bleCharacteristic = null;
+    let isAutoMode = false;
+
+    // Navigation State
+    let curLat = null, curLon = null, curHeading = null;
+    let targetLat = null, targetLon = null;
+
+    // --- 1. Initialize Leaflet Map (Default: Millerton Lake, CA) ---
+    const map = L.map('map').setView([37.015, -119.675], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap'
+    }).addTo(map);
+
+    const boatMarker = L.circleMarker([37.015, -119.675], {
+      radius: 8, fillColor: "#38bdf8", color: "#fff", weight: 2, fillOpacity: 1
+    }).addTo(map).bindPopup("Boat Position");
+
+    let targetMarker = null;
+    let navLine = null;
+
+    // Tap map to set GPS waypoint
+    map.on('click', (e) => {
+      targetLat = e.latlng.lat;
+      targetLon = e.latlng.lng;
+
+      if (targetMarker) map.removeLayer(targetMarker);
+      targetMarker = L.marker([targetLat, targetLon]).addTo(map).bindPopup("Target Waypoint").openPopup();
+      updateNavigation();
+    });
+
+    // --- 2. Bluetooth Low Energy (BLE) Connection ---
+    const bleBtn = document.getElementById('bleBtn');
+    bleBtn.addEventListener('click', async () => {
+      try {
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ name: 'NanoESP32-Troller' }],
+          optionalServices: [SERVICE_UUID]
+        });
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        bleCharacteristic = await service.getCharacteristic(CHAR_UUID);
+
+        bleBtn.textContent = "Connected";
+        bleBtn.classList.add('connected');
+
+        bleDevice.addEventListener('gattserverdisconnected', () => {
+          bleBtn.textContent = "Connect ESP32";
+          bleBtn.classList.remove('connected');
+          bleCharacteristic = null;
+        });
+      } catch (err) {
+        alert("BLE Error: " + err.message);
+      }
+    });
+
+    async function sendCommand(cmdString) {
+      if (!bleCharacteristic) return;
+      try {
+        const encoder = new TextEncoder();
+        await bleCharacteristic.writeValueWithoutResponse(encoder.encode(cmdString));
+      } catch (e) {
+        console.warn("BLE write skipped:", e);
+      }
+    }
+
+    // --- 3. Phone GPS Tracking & Bearing Math ---
+    if ("geolocation" in navigator) {
+      navigator.geolocation.watchPosition((pos) => {
+        curLat = pos.coords.latitude;
+        curLon = pos.coords.longitude;
+        // Use GPS course-over-ground if moving, fallback to 0
+        if (pos.coords.heading !== null && !isNaN(pos.coords.heading)) {
+          curHeading = pos.coords.heading;
+        }
+
+        document.getElementById('gpsVal').textContent = `${curLat.toFixed(5)}, ${curLon.toFixed(5)}`;
+        boatMarker.setLatLng([curLat, curLon]);
+
+        if (!targetMarker) map.setView([curLat, curLon]);
+        updateNavigation();
+      }, (err) => {
+        document.getElementById('gpsVal').textContent = "GPS Err: " + err.message;
+      }, { enableHighAccuracy: true, maximumAge: 1000 });
+    }
+
+    function toRad(deg) { return deg * Math.PI / 180; }
+    function toDeg(rad) { return rad * 180 / Math.PI; }
+
+    function calcDistanceAndBearing(lat1, lon1, lat2, lon2) {
+      const R = 6371000; // Earth radius in meters
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+      const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+      const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+      const brng = (toDeg(Math.atan2(y, x)) + 360) % 360;
+      return { dist, brng };
+    }
+
+    function updateNavigation() {
+      if (curLat === null || targetLat === null) return;
+
+      if (navLine) map.removeLayer(navLine);
+      navLine = L.polyline([[curLat, curLon], [targetLat, targetLon]], { color: '#fbbf24', dashArray: '5, 8' }).addTo(map);
+
+      const { dist, brng } = calcDistanceAndBearing(curLat, curLon, targetLat, targetLon);
+      const hdgDisplay = curHeading !== null ? Math.round(curHeading) : "--";
+
+      document.getElementById('hdgVal').textContent = `${hdgDisplay}° / ${Math.round(brng)}°`;
+      document.getElementById('distVal').textContent = `${Math.round(dist)} m`;
+
+      // If in AUTO mode, send heading error to ESP32
+      if (isAutoMode && curHeading !== null) {
+        if (dist < 3.0) {
+          sendCommand("HOLD"); // Within 3 meters of target
+        } else {
+          // Calculate shortest turn angle (-180 to +180)
+          let error = ((brng - curHeading + 540) % 360) - 180;
+          sendCommand(`AUTO:${Math.round(error)}`);
+        }
+      }
+    }
+
+    // --- 4. Manual Override & Left/Right Buttons ---
+    const modeBtn = document.getElementById('modeBtn');
+    const leftBtn = document.getElementById('leftBtn');
+    const rightBtn = document.getElementById('rightBtn');
+
+    modeBtn.addEventListener('click', () => {
+      isAutoMode = !isAutoMode;
+      if (isAutoMode) {
+        if (!targetMarker) {
+          alert("Tap the map to set a destination pin first!");
+          isAutoMode = false;
+          return;
+        }
+        modeBtn.textContent = "MODE: GPS AUTOPILOT (TAP TO OVERRIDE)";
+        modeBtn.classList.add('auto');
+        leftBtn.disabled = true;
+        rightBtn.disabled = true;
+      } else {
+        modeBtn.textContent = "MODE: MANUAL OVERRIDE";
+        modeBtn.classList.remove('auto');
+        leftBtn.disabled = false;
+        rightBtn.disabled = false;
+        sendCommand("STOP");
+      }
+    });
+
+    // Manual hold-to-steer logic
+    let manualInterval = null;
+    function startSteer(dir) {
+      if (isAutoMode) return;
+      sendCommand(dir);
+      manualInterval = setInterval(() => sendCommand(dir), 150);
+    }
+    function stopSteer() {
+      clearInterval(manualInterval);
+      if (!isAutoMode) sendCommand("STOP");
+    }
+
+    ['mousedown', 'touchstart'].forEach(evt => {
+      leftBtn.addEventListener(evt, (e) => { e.preventDefault(); startSteer("MAN:L"); });
+      rightBtn.addEventListener(evt, (e) => { e.preventDefault(); startSteer("MAN:R"); });
+    });
+    ['mouseup', 'mouseleave', 'touchend'].forEach(evt => {
+      leftBtn.addEventListener(evt, stopSteer);
