@@ -3,33 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trolling Pilot v2.7</title>
+  <title>Trolling Pilot v2.9</title>
   <link rel="stylesheet" href="https://cloudflare.com" />
   <style>
     body { margin: 0; font-family: sans-serif; background: #111827; color: #fff; }
     #top { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #1f2937; }
     button { padding: 12px 16px; border: none; border-radius: 8px; font-weight: bold; font-size: 14px; color: #fff; background: #2563eb; cursor: pointer; }
     #status { padding: 8px 12px; background: #0f172a; color: #38bdf8; font-size: 13px; }
+
+    /* Dedicated Isolated Compass Bar */
+    #compassBar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; background: #172033; border-top: 1px solid #334155; border-bottom: 1px solid #334155;
+    }
+    #compassLeft { display: flex; align-items: center; gap: 12px; }
+    #compassDial {
+      width: 48px; height: 48px; border-radius: 50%; border: 2px solid #38bdf8;
+      background: #0f172a; display: flex; align-items: center; justify-content: center;
+    }
+    #compassNeedle { font-size: 20px; color: #ef4444; transition: transform 0.1s linear; }
+    #compassDeg { font-size: 18px; font-weight: bold; color: #f8fafc; }
+    #compassSub { font-size: 11px; color: #94a3b8; }
+
     #lakeRow { display: flex; gap: 6px; padding: 8px; background: #1f2937; }
     #lakeSelect { flex: 1; padding: 10px; background: #111827; color: #fff; border: 1px solid #4b5563; border-radius: 8px; font-size: 14px; }
     #layerBtn { background: #374151; padding: 10px 12px; font-size: 13px; }
 
-    #mapWrap { position: relative; height: 48vh; min-height: 260px; width: 100%; }
-    #map { height: 100%; width: 100%; background: #1e293b; color: #94a3b8; display: flex; align-items: center; justify-content: center; }
-
-    /* Floating Live Compass HUD */
-    #compassHud {
-      position: absolute; top: 12px; right: 12px; z-index: 900;
-      background: rgba(17, 24, 39, 0.9); border: 2px solid #38bdf8;
-      border-radius: 50%; width: 72px; height: 72px;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.5); pointer-events: none;
-    }
-    #compassNeedle {
-      font-size: 20px; line-height: 1; color: #ef4444;
-      transition: transform 0.1s linear;
-    }
-    #compassText { font-size: 11px; font-weight: bold; margin-top: 2px; color: #f8fafc; }
+    #map { height: 44vh; min-height: 240px; width: 100%; background: #1e293b; color: #94a3b8; display: flex; align-items: center; justify-content: center; }
 
     #info { display: flex; justify-content: space-around; padding: 10px; background: #1f2937; font-size: 13px; text-align: center; }
     #pad { padding: 12px 12px 28px 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -45,7 +45,22 @@
     <b>Trolling Pilot</b>
     <button id="bleBtn" onclick="doBle()">Connect ESP32</button>
   </div>
-  <div id="status">v2.7 Ready (Top of phone = Bow Heading)</div>
+  <div id="status">v2.9 Ready</div>
+
+  <!-- Dedicated Compass UI -->
+  <div id="compassBar">
+    <div id="compassLeft">
+      <div id="compassDial"><div id="compassNeedle">▲</div></div>
+      <div>
+        <div id="compassDeg">--° N</div>
+        <div id="compassSub">Phone Top = Bow Heading</div>
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:11px;color:#94a3b8;">TARGET BEARING</div>
+      <div id="targetBrngBig" style="font-size:18px;font-weight:bold;color:#fbbf24;">--°</div>
+    </div>
+  </div>
 
   <div id="lakeRow">
     <select id="lakeSelect" onchange="pickLake()">
@@ -65,13 +80,7 @@
     <button id="layerBtn" onclick="toggleLayer()">Map / Sat</button>
   </div>
 
-  <div id="mapWrap">
-    <div id="map">Loading map...</div>
-    <div id="compassHud">
-      <div id="compassNeedle">▲</div>
-      <div id="compassText">--° N</div>
-    </div>
-  </div>
+  <div id="map">Loading map...</div>
 
   <div id="info">
     <div>GPS: <b id="gpsVal">--</b></div>
@@ -87,129 +96,14 @@
     </div>
   </div>
 
-  <script src="https://cloudflare.com" onload="initMap()" onerror="loadFallbackLeaflet()"></script>
+  <!-- SCRIPT 1: Isolated BLE & Steering -->
   <script>
     var SVC = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     var CHR = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
     var bleChar = null, autoMode = false;
     var cLat = null, cLon = null, cHdg = null, tLat = null, tLon = null;
-    var hasCompass = false;
-    var map = null, boat = null, pin = null, line = null, centered = false;
-    var streetLayer = null, satLayer = null, isSat = false;
 
     function say(t) { document.getElementById("status").innerText = t; }
-
-    function getCardinal(deg) {
-      var dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-      return dirs[Math.round(deg / 45) % 8];
-    }
-
-    function updateCompassUI(deg) {
-      cHdg = deg;
-      var rounded = Math.round(deg);
-      // Needle points North relative to phone's top edge
-      document.getElementById("compassNeedle").style.transform = "rotate(" + (-rounded) + "deg)";
-      document.getElementById("compassText").innerText = rounded + "° " + getCardinal(rounded);
-
-      // Rotate boat arrow icon on the map
-      var arrowEl = document.getElementById("boatArrow");
-      if (arrowEl) {
-        arrowEl.style.transform = "rotate(" + rounded + "deg)";
-      }
-      updateNav();
-    }
-
-    // Listen to Android absolute compass sensor (top of phone = heading)
-    function handleOrientation(e) {
-      var heading = null;
-      if (e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null) {
-        heading = e.webkitCompassHeading;
-      } else if (e.absolute === true && e.alpha !== null) {
-        heading = (360 - e.alpha) % 360;
-      } else if (e.alpha !== null && !hasCompass) {
-        heading = (360 - e.alpha) % 360;
-      }
-
-      if (heading !== null && !isNaN(heading)) {
-        hasCompass = true;
-        updateCompassUI(heading);
-      }
-    }
-
-    if ("ondeviceorientationabsolute" in window) {
-      window.addEventListener("deviceorientationabsolute", handleOrientation, true);
-    } else if ("ondeviceorientation" in window) {
-      window.addEventListener("deviceorientation", handleOrientation, true);
-    }
-
-    function loadFallbackLeaflet() {
-      say("Loading backup map engine...");
-      var s = document.createElement("script");
-      s.src = "https://jsdelivr.net";
-      s.onload = initMap;
-      s.onerror = function() { say("Map CDN blocked - check internet/adblocker"); };
-      document.body.appendChild(s);
-    }
-
-    function initMap() {
-      if (typeof L === "undefined") return;
-      var mapDiv = document.getElementById("map");
-      mapDiv.innerText = "";
-
-      var startLat = cLat !== null ? cLat : 36.9613;
-      var startLon = cLon !== null ? cLon : -120.0607;
-      var startZoom = cLat !== null ? 16 : 13;
-
-      map = L.map("map").setView([startLat, startLon], startZoom);
-
-      streetLayer = L.tileLayer("https://{s}://{z}/{x}/{y}{r}.png", {
-        maxZoom: 19,
-        subdomains: "abcd"
-      });
-
-      satLayer = L.tileLayer("https://arcgisonline.com{z}/{y}/{x}", {
-        maxZoom: 19
-      });
-
-      streetLayer.addTo(map);
-
-      var boatIcon = L.divIcon({
-        className: "",
-        html: '<div id="boatArrow" style="width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:24px;color:#38bdf8;text-shadow:0 0 4px #000;">▲</div>',
-        iconSize:,
-        iconAnchor: [14, 14]
-      });
-
-      boat = L.marker([startLat, startLon], { icon: boatIcon }).addTo(map);
-
-      if (cLat !== null) centered = true;
-
-      map.on("click", function(e) {
-        tLat = e.latlng.lat;
-        tLon = e.latlng.lng;
-        if (pin) map.removeLayer(pin);
-        pin = L.marker([tLat, tLon]).addTo(map);
-        say("Pin set: " + tLat.toFixed(4) + ", " + tLon.toFixed(4));
-        updateNav();
-      });
-
-      setTimeout(function() { map.invalidateSize(); }, 250);
-    }
-
-    function toggleLayer() {
-      if (!map) { say("Map not ready yet"); return; }
-      if (isSat) {
-        map.removeLayer(satLayer);
-        streetLayer.addTo(map);
-        isSat = false;
-        say("Switched to Street Map");
-      } else {
-        map.removeLayer(streetLayer);
-        satLayer.addTo(map);
-        isSat = true;
-        say("Switched to Satellite View");
-      }
-    }
 
     async function doBle() {
       say("Scanning...");
@@ -243,3 +137,97 @@
 
     var tmr = null;
     function go(d) { if (!autoMode) { send(d); tmr = setInterval(function(){ send(d); }, 150); } }
+    function halt() { clearInterval(tmr); if (!autoMode) send("STOP"); }
+    document.getElementById("lBtn").ontouchstart = function(e){ e.preventDefault(); go("MAN:L"); };
+    document.getElementById("rBtn").ontouchstart = function(e){ e.preventDefault(); go("MAN:R"); };
+    document.getElementById("lBtn").ontouchend = halt;
+    document.getElementById("rBtn").ontouchend = halt;
+    document.getElementById("lBtn").onmousedown = function(){ go("MAN:L"); };
+    document.getElementById("rBtn").onmousedown = function(){ go("MAN:R"); };
+    document.getElementById("lBtn").onmouseup = halt;
+    document.getElementById("rBtn").onmouseup = halt;
+  </script>
+
+  <!-- SCRIPT 2: Isolated Compass Module -->
+  <script>
+    var hasCompass = false;
+
+    function getCardinal(deg) {
+      var dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      return dirs.at(Math.round(deg / 45) % 8);
+    }
+
+    function setCompassHeading(deg) {
+      cHdg = deg;
+      var rounded = Math.round(deg);
+      document.getElementById("compassNeedle").style.transform = "rotate(" + (-rounded) + "deg)";
+      document.getElementById("compassDeg").innerText = rounded + "° " + getCardinal(rounded);
+      var arrowEl = document.getElementById("boatArrow");
+      if (arrowEl) arrowEl.style.transform = "rotate(" + rounded + "deg)";
+      if (typeof updateNav === "function") updateNav();
+    }
+
+    function onPhoneOrientation(e) {
+      var heading = null;
+      if (e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null) {
+        heading = e.webkitCompassHeading;
+      } else if (e.absolute === true && e.alpha !== null) {
+        heading = (360 - e.alpha) % 360;
+      } else if (e.alpha !== null && !hasCompass) {
+        heading = (360 - e.alpha) % 360;
+      }
+      if (heading !== null && !isNaN(heading)) {
+        hasCompass = true;
+        setCompassHeading(heading);
+      }
+    }
+
+    if ("ondeviceorientationabsolute" in window) {
+      window.addEventListener("deviceorientationabsolute", onPhoneOrientation, true);
+    } else if ("ondeviceorientation" in window) {
+      window.addEventListener("deviceorientation", onPhoneOrientation, true);
+    }
+  </script>
+
+  <!-- SCRIPT 3: Isolated Map & GPS Navigation Module -->
+  <script>
+    var map = null, boat = null, pin = null, line = null, centered = false;
+    var streetLayer = null, satLayer = null, isSat = false;
+
+    function loadFallbackLeaflet() {
+      say("Loading backup map engine...");
+      var s = document.createElement("script");
+      s.src = "https://jsdelivr.net";
+      s.onload = initMap;
+      s.onerror = function() { say("Map CDN blocked - check internet"); };
+      document.body.appendChild(s);
+    }
+
+    function initMap() {
+      if (typeof L === "undefined") return;
+      document.getElementById("map").innerText = "";
+
+      var startLat = cLat !== null ? cLat : 36.9613;
+      var startLon = cLon !== null ? cLon : -120.0607;
+      var startZoom = cLat !== null ? 16 : 13;
+
+      map = L.map("map").setView([startLat, startLon], startZoom);
+
+      streetLayer = L.tileLayer("https://{s}://{z}/{x}/{y}{r}.png", {
+        maxZoom: 19,
+        subdomains: "abcd"
+      });
+
+      satLayer = L.tileLayer("https://arcgisonline.com{z}/{y}/{x}", {
+        maxZoom: 19
+      });
+
+      streetLayer.addTo(map);
+
+      var boatIcon = L.divIcon({
+        className: "",
+        html: '<div id="boatArrow" style="width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:24px;color:#38bdf8;text-shadow:0 0 4px #000;">▲</div>',
+        iconSize: L.point(28, 28),
+        iconAnchor: L.point(14, 14)
+      });
+
