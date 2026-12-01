@@ -371,9 +371,9 @@
           var wrappedX = ((tx % maxTile) + maxTile) % maxTile;
           var left = Math.round(tx * 256 - topLeftX);
           var top = Math.round(ty * 256 - topLeftY);
-         var url = isSat
-            ? "https://arcgisonline.com" + viewZoom + "/" + ty + "/" + wrappedX
-            : "https://arcgisonline.com" + viewZoom + "/" + ty + "/" + wrappedX;
+                  var host = "https://" + "://arcgisonline.com";
+          var service = isSat ? "World_Imagery" : "World_Street_Map";
+          var url = host + service + "/MapServer/tile/" + viewZoom + "/" + ty + "/" + wrappedX;
           html += '<img src="' + url + '" style="position:absolute;left:' + left + 'px;top:' + top + 'px;width:256px;height:256px;display:block;pointer-events:none;" />';
         }
       }
