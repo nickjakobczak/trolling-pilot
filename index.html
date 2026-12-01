@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trolling Pilot v2.5</title>
-  <link rel="stylesheet" href="https://unpkg.com" />
+  <title>Trolling Pilot v2.7</title>
+  <link rel="stylesheet" href="https://cloudflare.com" />
   <style>
     body { margin: 0; font-family: sans-serif; background: #111827; color: #fff; }
     #top { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #1f2937; }
@@ -13,7 +13,24 @@
     #lakeRow { display: flex; gap: 6px; padding: 8px; background: #1f2937; }
     #lakeSelect { flex: 1; padding: 10px; background: #111827; color: #fff; border: 1px solid #4b5563; border-radius: 8px; font-size: 14px; }
     #layerBtn { background: #374151; padding: 10px 12px; font-size: 13px; }
-    #map { height: 48vh; min-height: 260px; width: 100%; background: #1e293b; z-index: 1; }
+
+    #mapWrap { position: relative; height: 48vh; min-height: 260px; width: 100%; }
+    #map { height: 100%; width: 100%; background: #1e293b; color: #94a3b8; display: flex; align-items: center; justify-content: center; }
+
+    /* Floating Live Compass HUD */
+    #compassHud {
+      position: absolute; top: 12px; right: 12px; z-index: 900;
+      background: rgba(17, 24, 39, 0.9); border: 2px solid #38bdf8;
+      border-radius: 50%; width: 72px; height: 72px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.5); pointer-events: none;
+    }
+    #compassNeedle {
+      font-size: 20px; line-height: 1; color: #ef4444;
+      transition: transform 0.1s linear;
+    }
+    #compassText { font-size: 11px; font-weight: bold; margin-top: 2px; color: #f8fafc; }
+
     #info { display: flex; justify-content: space-around; padding: 10px; background: #1f2937; font-size: 13px; text-align: center; }
     #pad { padding: 12px 12px 28px 12px; display: flex; flex-direction: column; gap: 10px; }
     #modeBtn { width: 100%; background: #d97706; padding: 14px; }
@@ -28,7 +45,7 @@
     <b>Trolling Pilot</b>
     <button id="bleBtn" onclick="doBle()">Connect ESP32</button>
   </div>
-  <div id="status">v2.5 Ready</div>
+  <div id="status">v2.7 Ready (Top of phone = Bow Heading)</div>
 
   <div id="lakeRow">
     <select id="lakeSelect" onchange="pickLake()">
@@ -48,7 +65,13 @@
     <button id="layerBtn" onclick="toggleLayer()">Map / Sat</button>
   </div>
 
-  <div id="map"></div>
+  <div id="mapWrap">
+    <div id="map">Loading map...</div>
+    <div id="compassHud">
+      <div id="compassNeedle">▲</div>
+      <div id="compassText">--° N</div>
+    </div>
+  </div>
 
   <div id="info">
     <div>GPS: <b id="gpsVal">--</b></div>
@@ -64,23 +87,80 @@
     </div>
   </div>
 
-  <script src="https://unpkg.com"></script>
+  <script src="https://cloudflare.com" onload="initMap()" onerror="loadFallbackLeaflet()"></script>
   <script>
     var SVC = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     var CHR = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
     var bleChar = null, autoMode = false;
     var cLat = null, cLon = null, cHdg = null, tLat = null, tLon = null;
+    var hasCompass = false;
     var map = null, boat = null, pin = null, line = null, centered = false;
     var streetLayer = null, satLayer = null, isSat = false;
 
     function say(t) { document.getElementById("status").innerText = t; }
 
-    function initMap() {
-      if (typeof L === "undefined") {
-        say("Map library failed to load - check internet");
-        return;
+    function getCardinal(deg) {
+      var dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      return dirs[Math.round(deg / 45) % 8];
+    }
+
+    function updateCompassUI(deg) {
+      cHdg = deg;
+      var rounded = Math.round(deg);
+      // Needle points North relative to phone's top edge
+      document.getElementById("compassNeedle").style.transform = "rotate(" + (-rounded) + "deg)";
+      document.getElementById("compassText").innerText = rounded + "° " + getCardinal(rounded);
+
+      // Rotate boat arrow icon on the map
+      var arrowEl = document.getElementById("boatArrow");
+      if (arrowEl) {
+        arrowEl.style.transform = "rotate(" + rounded + "deg)";
       }
-      map = L.map("map").setView([36.9613, -120.0607], 14);
+      updateNav();
+    }
+
+    // Listen to Android absolute compass sensor (top of phone = heading)
+    function handleOrientation(e) {
+      var heading = null;
+      if (e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null) {
+        heading = e.webkitCompassHeading;
+      } else if (e.absolute === true && e.alpha !== null) {
+        heading = (360 - e.alpha) % 360;
+      } else if (e.alpha !== null && !hasCompass) {
+        heading = (360 - e.alpha) % 360;
+      }
+
+      if (heading !== null && !isNaN(heading)) {
+        hasCompass = true;
+        updateCompassUI(heading);
+      }
+    }
+
+    if ("ondeviceorientationabsolute" in window) {
+      window.addEventListener("deviceorientationabsolute", handleOrientation, true);
+    } else if ("ondeviceorientation" in window) {
+      window.addEventListener("deviceorientation", handleOrientation, true);
+    }
+
+    function loadFallbackLeaflet() {
+      say("Loading backup map engine...");
+      var s = document.createElement("script");
+      s.src = "https://jsdelivr.net";
+      s.onload = initMap;
+      s.onerror = function() { say("Map CDN blocked - check internet/adblocker"); };
+      document.body.appendChild(s);
+    }
+
+    function initMap() {
+      if (typeof L === "undefined") return;
+      var mapDiv = document.getElementById("map");
+      mapDiv.innerText = "";
+
+      var startLat = cLat !== null ? cLat : 36.9613;
+      var startLon = cLon !== null ? cLon : -120.0607;
+      var startZoom = cLat !== null ? 16 : 13;
+
+      map = L.map("map").setView([startLat, startLon], startZoom);
 
       streetLayer = L.tileLayer("https://{s}://{z}/{x}/{y}{r}.png", {
         maxZoom: 19,
@@ -93,9 +173,16 @@
 
       streetLayer.addTo(map);
 
-      boat = L.circleMarker([36.9613, -120.0607], {
-        radius: 9, fillColor: "#38bdf8", color: "#fff", weight: 2, fillOpacity: 1
-      }).addTo(map);
+      var boatIcon = L.divIcon({
+        className: "",
+        html: '<div id="boatArrow" style="width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:24px;color:#38bdf8;text-shadow:0 0 4px #000;">▲</div>',
+        iconSize:,
+        iconAnchor: [14, 14]
+      });
+
+      boat = L.marker([startLat, startLon], { icon: boatIcon }).addTo(map);
+
+      if (cLat !== null) centered = true;
 
       map.on("click", function(e) {
         tLat = e.latlng.lat;
@@ -106,19 +193,21 @@
         updateNav();
       });
 
-      setTimeout(function() { map.invalidateSize(); }, 300);
+      setTimeout(function() { map.invalidateSize(); }, 250);
     }
 
     function toggleLayer() {
-      if (!map) return;
+      if (!map) { say("Map not ready yet"); return; }
       if (isSat) {
         map.removeLayer(satLayer);
         streetLayer.addTo(map);
         isSat = false;
+        say("Switched to Street Map");
       } else {
         map.removeLayer(streetLayer);
         satLayer.addTo(map);
         isSat = true;
+        say("Switched to Satellite View");
       }
     }
 
@@ -154,61 +243,3 @@
 
     var tmr = null;
     function go(d) { if (!autoMode) { send(d); tmr = setInterval(function(){ send(d); }, 150); } }
-    function halt() { clearInterval(tmr); if (!autoMode) send("STOP"); }
-    document.getElementById("lBtn").ontouchstart = function(e){ e.preventDefault(); go("MAN:L"); };
-    document.getElementById("rBtn").ontouchstart = function(e){ e.preventDefault(); go("MAN:R"); };
-    document.getElementById("lBtn").ontouchend = halt;
-    document.getElementById("rBtn").ontouchend = halt;
-    document.getElementById("lBtn").onmousedown = function(){ go("MAN:L"); };
-    document.getElementById("rBtn").onmousedown = function(){ go("MAN:R"); };
-    document.getElementById("lBtn").onmouseup = halt;
-    document.getElementById("rBtn").onmouseup = halt;
-
-    function pickLake() {
-      var v = document.getElementById("lakeSelect").value;
-      if (v === "gps") { if (map && cLat) map.setView([cLat, cLon], 16); return; }
-      var p = v.split(",");
-      if (map) map.setView([parseFloat(p.at(0)), parseFloat(p.at(1))], parseInt(p.at(2)));
-    }
-
-    function updateNav() {
-      if (cLat === null || tLat === null) return;
-      if (map) {
-        if (line) map.removeLayer(line);
-        line = L.polyline([[cLat, cLon], [tLat, tLon]], { color: "#fbbf24", weight: 3 }).addTo(map);
-      }
-      var R = 6371000, r = Math.PI / 180;
-      var dLat = (tLat - cLat) * r, dLon = (tLon - cLon) * r;
-      var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(cLat*r)*Math.cos(tLat*r)*Math.sin(dLon/2)*Math.sin(dLon/2);
-      var dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      var y = Math.sin(dLon) * Math.cos(tLat*r);
-      var x = Math.cos(cLat*r)*Math.sin(tLat*r) - Math.sin(cLat*r)*Math.cos(tLat*r)*Math.cos(dLon);
-      var brng = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-
-      document.getElementById("hdgVal").innerText = (cHdg !== null ? Math.round(cHdg) : "--") + "/" + Math.round(brng);
-      document.getElementById("distVal").innerText = Math.round(dist) + "m";
-
-      if (autoMode && cHdg !== null) {
-        if (dist < 3) send("HOLD");
-        else send("AUTO:" + Math.round(((brng - cHdg + 540) % 360) - 180));
-      }
-    }
-
-    initMap();
-
-    if (navigator.geolocation) {
-      navigator.geolocation.watchPosition(function(p) {
-        cLat = p.coords.latitude; cLon = p.coords.longitude;
-        if (p.coords.heading !== null && !isNaN(p.coords.heading)) cHdg = p.coords.heading;
-        document.getElementById("gpsVal").innerText = cLat.toFixed(4) + "," + cLon.toFixed(4);
-        if (boat) boat.setLatLng([cLat, cLon]);
-        if (map && !centered && document.getElementById("lakeSelect").value === "gps") {
-          map.setView([cLat, cLon], 16);
-          centered = true;
-        }
-        updateNav();
-      }, function(e) { document.getElementById("gpsVal").innerText = e.message; }, { enableHighAccuracy: true });
-    }
-  </script>
-</body>
-</html>
