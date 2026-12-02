@@ -470,9 +470,13 @@
           html += '<img src="' + baseUrl + '" style="position:absolute;left:' + left + 'px;top:' + top + 'px;width:256px;height:256px;display:block;pointer-events:none;" />';
 
           // Overlay Nautical / Depth markers in Mode 2
+            var url = new Array("https:", "", satHost, "ArcGIS", "rest", "services", service, "MapServer", "tile", viewZoom, ty, wrappedX).join("/");     
           if (mapMode === 2) {
-            var seaUrl = new Array("https:", "", seaHost, "seamark", viewZoom, wrappedX, ty + ".png").join("/");
-            html += '<img src="' + seaUrl + '" style="position:absolute;left:' + left + 'px;top:' + top + 'px;width:256px;height:256px;display:block;pointer-events:none;" />';
+            var usgsHost = "basemap" + "." + "nationalmap" + "." + "gov";
+            url = new Array("https:", "", usgsHost, "arcgis", "rest", "services", "USGSTopo", "MapServer", "tile", viewZoom, ty, wrappedX).join("/");
+          }
+          html += '<img src="' + url + '" style="position:absolute;left:' + left + 'px;top:' + top + 'px;width:256px;height:256px;display:block;pointer-events:none;" />';
+
           }
         }
       }
