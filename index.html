@@ -16,24 +16,26 @@
       padding: 10px 14px; background: #172033; border-top: 1px solid #334155; border-bottom: 1px solid #334155;
     }
     #compassLeft { display: flex; align-items: center; gap: 14px; }
-    #compassDial {
-      position: relative; width: 72px; height: 72px; border-radius: 50%;
+       #compassDial {
+      position: relative; width: 68px; height: 68px; min-width: 68px; flex-shrink: 0; border-radius: 50%;
       border: 2px solid #38bdf8; background: #0b1120;
       display: flex; align-items: center; justify-content: center;
       box-shadow: inset 0 0 8px rgba(0,0,0,0.8);
     }
+
     .dial-mark { position: absolute; font-size: 9px; font-weight: bold; color: #64748b; }
     .dial-n { top: 2px; color: #ef4444; }
     .dial-s { bottom: 2px; }
     .dial-e { right: 4px; }
     .dial-w { left: 4px; }
         /* Compact Circular MPH Speed Gauge */
-    #speedGauge {
-      width: 72px; height: 72px; border-radius: 50%;
+       #speedGauge {
+      width: 68px; height: 68px; min-width: 68px; flex-shrink: 0; border-radius: 50%;
       border: 2px solid #22c55e; background: #0b1120;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       box-shadow: inset 0 0 8px rgba(0,0,0,0.8);
     }
+
     #mphVal { font-size: 16px; font-weight: bold; color: #22c55e; font-variant-numeric: tabular-nums; }
     #mphUnit { font-size: 9px; font-weight: bold; color: #94a3b8; letter-spacing: 1px; margin-top: 2px; }
 
