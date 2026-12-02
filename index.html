@@ -158,8 +158,11 @@
   </div>
 
   <div id="pad">
-    <button id="modeBtn" onclick="toggleMode()">MODE: MANUAL OVERRIDE</button>
     <div class="row">
+      <button id="modeBtn" style="flex:1.3;" onclick="toggleMode()">MODE: MANUAL OVERRIDE</button>
+      <button id="anchorBtn" style="flex:1;background:#0284c7;padding:14px;" onclick="toggleAnchor()">⚓ ANCHOR</button>
+    </div>
+
          <div class="row">
       <button class="steer" id="lBtn">LEFT</button>
       <button class="steer" style="flex:0.7;background:#1e3a8a;font-size:14px;" onclick="send('CENTER');say('Centering rudder (0°)...');">CENTER</button>
@@ -278,6 +281,40 @@
   <script>
     var gpsWatchId = null;
     var centered = false;
+    var anchorMode = false;
+
+    function toggleAnchor() {
+      anchorMode = !anchorMode;
+      var aBtn = document.getElementById("anchorBtn");
+      var mBtn = document.getElementById("modeBtn");
+
+      if (anchorMode) {
+        if (cLat === null || cLon === null) {
+          say("Waiting for GPS lock before anchoring...");
+          anchorMode = false;
+          return;
+        }
+        // Turn off waypoint autopilot if active
+        if (autoMode) {
+          autoMode = false;
+          mBtn.innerText = "MODE: MANUAL OVERRIDE";
+          mBtn.style.background = "#d97706";
+        }
+        // Drop anchor pin at boat's exact current GPS spot
+        tLat = cLat;
+        tLon = cLon;
+        aBtn.innerText = "⚓ ANCHORED (TAP TO RELEASE)";
+        aBtn.style.background = "#dc2626";
+        say("Spot-Lock Active at " + tLat.toFixed(5) + ", " + tLon.toFixed(5));
+        if (typeof drawOverlay === "function") drawOverlay();
+        updateNav();
+      } else {
+        aBtn.innerText = "⚓ ANCHOR";
+        aBtn.style.background = "#0284c7";
+        send("STOP");
+        say("Anchor Released (Manual Override)");
+      }
+    }
 
     function updateNav() {
       if (cLat === null) return;
@@ -299,10 +336,15 @@
       document.getElementById("targetBrngBig").innerText = Math.round(brng) + "°";
       document.getElementById("distVal").innerText = Math.round(dist) + "m";
 
-      if (autoMode && cHdg !== null) {
-        if (dist < 3) send("HOLD");
-        else send("AUTO:" + Math.round(((brng - cHdg + 540) % 360) - 180));
+           if ((autoMode || anchorMode) && cHdg !== null) {
+        var deadband = anchorMode ? 2.0 : 3.0;
+        if (dist < deadband) {
+          send("HOLD");
+        } else {
+          send("BRNG:" + Math.round(brng));
+        }
       }
+
     }
 
     function onGpsUpdate(p) {
