@@ -160,8 +160,12 @@
   <div id="pad">
     <button id="modeBtn" onclick="toggleMode()">MODE: MANUAL OVERRIDE</button>
     <div class="row">
+         <div class="row">
       <button class="steer" id="lBtn">LEFT</button>
+      <button class="steer" style="flex:0.7;background:#1e3a8a;font-size:14px;" onclick="send('CENTER');say('Centering rudder (0°)...');">CENTER</button>
+      <button class="steer" style="flex:0.6;background:#334155;font-size:13px;" onclick="send('ZERO');say('Current position saved as 0° Center');">SET 0°</button>
       <button class="steer" id="rBtn">RIGHT</button>
+    </div>
     </div>
   </div>
 
