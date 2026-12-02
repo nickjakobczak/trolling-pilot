@@ -197,6 +197,9 @@
             var boatDeg = parseFloat(msg.substring(4));
             if (!isNaN(boatDeg)) {
               window.useEspCompass = true;
+                            window.useEspCompass = true;
+              window.removeEventListener("deviceorientationabsolute", onPhoneOrientation, true);
+              window.removeEventListener("deviceorientation", onPhoneOrientation, true);
               if (typeof setCompassHeading === "function") setCompassHeading(boatDeg);
               var subEl = document.getElementById("compassSub");
               if (subEl) subEl.innerText = "Boat Sensor (QMC5883P)";
