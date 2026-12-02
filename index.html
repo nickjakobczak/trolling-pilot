@@ -356,7 +356,7 @@
       if (rawSpeed < 10) formattedMph = "0" + formattedMph;
       var mphEl = document.getElementById("mphVal");
       if (mphEl) mphEl.innerText = formattedMph;
-      if (!hasCompass && p.coords.heading !== null && !isNaN(p.coords.heading)) {
+            if (!window.useEspCompass && !hasCompass && p.coords.heading !== null && !isNaN(p.coords.heading)) {
         if (typeof setCompassHeading === "function") setCompassHeading(p.coords.heading);
       }
       document.getElementById("gpsVal").innerText = cLat.toFixed(4) + "," + cLon.toFixed(4);
