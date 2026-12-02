@@ -187,6 +187,19 @@
         var srv = await dev.gatt.connect();
         var svc = await srv.getPrimaryService(SVC);
         bleChar = await svc.getCharacteristic(CHR);
+        await bleChar.startNotifications();
+        bleChar.addEventListener("characteristicvaluechanged", function(evt) {
+          var msg = new TextDecoder().decode(evt.target.value);
+          if (msg.indexOf("HDG:") === 0) {
+            var boatDeg = parseFloat(msg.substring(4));
+            if (!isNaN(boatDeg)) {
+              window.useEspCompass = true;
+              if (typeof setCompassHeading === "function") setCompassHeading(boatDeg);
+              var subEl = document.getElementById("compassSub");
+              if (subEl) subEl.innerText = "Boat Sensor (QMC5883P)";
+            }
+          }
+        });
         document.getElementById("bleBtn").style.background = "#059669";
         document.getElementById("bleBtn").innerText = "Connected";
         say("Connected to " + (dev.name || "ESP32"));
