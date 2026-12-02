@@ -27,6 +27,16 @@
     .dial-s { bottom: 2px; }
     .dial-e { right: 4px; }
     .dial-w { left: 4px; }
+        /* Compact Circular MPH Speed Gauge */
+    #speedGauge {
+      width: 72px; height: 72px; border-radius: 50%;
+      border: 2px solid #22c55e; background: #0b1120;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: inset 0 0 8px rgba(0,0,0,0.8);
+    }
+    #mphVal { font-size: 16px; font-weight: bold; color: #22c55e; font-variant-numeric: tabular-nums; }
+    #mphUnit { font-size: 9px; font-weight: bold; color: #94a3b8; letter-spacing: 1px; margin-top: 2px; }
+
     #compassNeedle { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; transition: transform 0.1s linear; }
     #compassDeg { font-size: 20px; font-weight: bold; color: #f8fafc; }
     #compassSub { font-size: 11px; color: #94a3b8; }
@@ -79,7 +89,13 @@
 
   <!-- Dedicated Compass UI -->
   <div id="compassBar">
-    <div id="compassLeft">
+    <div id="compassLeft"> 
+          <!-- Compact Circular MPH Speed Gauge -->
+    <div id="speedGauge">
+      <div id="mphVal">00.00</div>
+      <div id="mphUnit">MPH</div>
+    </div>
+
       <div id="compassDial">
         <span class="dial-mark dial-n">N</span>
         <span class="dial-mark dial-s">S</span>
@@ -273,6 +289,12 @@
     function onGpsUpdate(p) {
       cLat = p.coords.latitude;
       cLon = p.coords.longitude;
+            // GPS speed is reported in meters/second -> convert to MPH (1 m/s = 2.236936 mph)
+      var rawSpeed = (p.coords.speed !== null && !isNaN(p.coords.speed) && p.coords.speed >= 0) ? (p.coords.speed * 2.236936) : 0;
+      var formattedMph = rawSpeed.toFixed(2);
+      if (rawSpeed < 10) formattedMph = "0" + formattedMph;
+      var mphEl = document.getElementById("mphVal");
+      if (mphEl) mphEl.innerText = formattedMph;
       if (!hasCompass && p.coords.heading !== null && !isNaN(p.coords.heading)) {
         if (typeof setCompassHeading === "function") setCompassHeading(p.coords.heading);
       }
