@@ -904,8 +904,8 @@
     }
 
 
-    function changeZoom(delta) {
-      viewZoom = Math.max(5, Math.min(18, viewZoom + delta));
+      function changeZoom(delta) {
+      viewZoom = Math.max(5, Math.min(17, viewZoom + delta));
       renderMap();
     }
 
@@ -993,7 +993,7 @@
       window.open(url, "_blank");
       say("Opened i-Boating Depth Chart in new tab");
     }
-        var downloadingMap = false;
+            var downloadingMap = false;
 
     async function downloadOfflineMap() {
       if (downloadingMap) return;
@@ -1006,11 +1006,9 @@
       if (btn) { btn.innerText = "Saving..."; btn.style.background = "#d97706"; }
 
       var urls = new Array();
-      // Pre-cache current map view across Zoom levels 12, 13, 14, 15, and 16
-           // Pre-cache ALL zoom levels (5 through 18) around current map center
-           // Focus cache on lake zoom levels (11 through 17) with wide cove coverage
+      // Full-reservoir seamless coverage across Zooms 11 through 17 (~7x7 mile area)
       for (var z = 11; z <= 17; z++) {
-        var radius = (z <= 13) ? 2 : (z === 14 ? 3 : (z <= 16 ? 5 : 6));
+        var radius = (z <= 12) ? 2 : (z === 13 ? 3 : (z === 14 ? 5 : (z === 15 ? 7 : (z === 16 ? 9 : 11))));
         var cw = latLonToWorld(viewLat, viewLon, z);
         var cx = Math.floor(cw.x / 256);
         var cy = Math.floor(cw.y / 256);
@@ -1028,21 +1026,23 @@
       try {
         var cache = await caches.open(MAP_CACHE_NAME);
         var done = 0;
-        for (var i = 0; i < urls.length; i++) {
-          var u = urls.at(i);
-          var existing = await cache.match(u);
-          if (!existing) {
-            try {
-              var resp = await fetch(u, { mode: "cors" });
-              if (resp && resp.ok) await cache.put(u, resp.clone());
-            } catch (err) {}
-          }
-          done++;
-          if (done % 10 === 0 || done === urls.length) {
-            say("Caching offline map (" + mapMode + "): " + done + " / " + urls.length + " tiles");
-          }
+        var batchSize = 6;
+
+        for (var i = 0; i < urls.length; i += batchSize) {
+          var batch = urls.slice(i, i + batchSize);
+          await Promise.all(batch.map(async function(u) {
+            var existing = await cache.match(u);
+            if (!existing) {
+              try {
+                var resp = await fetch(u, { mode: "cors" });
+                if (resp && resp.ok) await cache.put(u, resp.clone());
+              } catch (err) {}
+            }
+            done++;
+          }));
+          say("Caching reservoir (" + done + " / " + urls.length + " tiles)...");
         }
-        say("Saved " + urls.length + " tiles offline (Zoom 12-16)!");
+        say("Saved " + urls.length + " tiles offline (Full Reservoir Zoom 11-17)!");
       } catch (e) {
         say("Map cache error: " + e.message);
       }
@@ -1051,6 +1051,7 @@
       if (btn) { btn.innerText = "Save Map"; btn.style.background = "#7c3aed"; }
       renderMap();
     }
+
 
 
     resizeMap();
