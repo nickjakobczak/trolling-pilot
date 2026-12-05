@@ -152,6 +152,8 @@
     <button style="background:#991b1b;padding:8px 10px;font-size:12px;" onclick="deleteSavedRoute()">Del</button>
         <button id="recTrackBtn" style="background:#b45309;padding:8px 10px;font-size:12px;" onclick="toggleRecordTrack()">Rec Track</button>
         <button style="background:#0369a1;padding:8px 10px;font-size:12px;" onclick="reverseCurrentRoute()">Rev</button>
+        <button id="cacheMapBtn" style="background:#7c3aed;padding:8px 8px;font-size:12px;" onclick="downloadOfflineMap()">Save Map</button>
+
 
 
   </div>
@@ -708,7 +710,41 @@
       return { lat: lat, lon: lon };
     }
 
-              function renderTiles() {
+                 var MAP_CACHE_NAME = "trolling-map-cache-v1";
+    var blobUrlMap = {};
+
+    function getTileUrl(mode, z, tx, ty) {
+      var satHost = "server" + "." + "arcgisonline" + "." + "com";
+      var usgsHost = "basemap" + "." + "nationalmap" + "." + "gov";
+      if (mode === 2) {
+        return new Array("https:", "", usgsHost, "arcgis", "rest", "services", "USGSTopo", "MapServer", "tile", z, ty, tx).join("/");
+      }
+      var service = (mode === 1) ? "World_Street_Map" : "World_Imagery";
+      return new Array("https:", "", satHost, "ArcGIS", "rest", "services", service, "MapServer", "tile", z, ty, tx).join("/");
+    }
+
+    function applyCachedTile(imgId, url) {
+      if (blobUrlMap[url]) {
+        var el = document.getElementById(imgId);
+        if (el) el.src = blobUrlMap[url];
+        return;
+      }
+      if (!("caches" in window)) return;
+      caches.open(MAP_CACHE_NAME).then(function(cache) {
+        return cache.match(url);
+      }).then(function(resp) {
+        if (resp) {
+          return resp.blob().then(function(b) {
+            var bUrl = URL.createObjectURL(b);
+            blobUrlMap[url] = bUrl;
+            var el = document.getElementById(imgId);
+            if (el) el.src = bUrl;
+          });
+        }
+      }).catch(function(){});
+    }
+
+    function renderTiles() {
       var w = mapWrap.clientWidth, h = mapWrap.clientHeight;
       if (!w || !h) return;
 
@@ -722,10 +758,9 @@
       var endTileY = Math.floor((topLeftY + h) / 256);
       var maxTile = Math.pow(2, viewZoom);
 
-      var satHost = "server" + "." + "arcgisonline" + "." + "com";
-      var usgsHost = "basemap" + "." + "nationalmap" + "." + "gov";
-
       var html = "";
+      var pendingCacheChecks = new Array();
+
       for (var tx = startTileX; tx <= endTileX; tx++) {
         for (var ty = startTileY; ty <= endTileY; ty++) {
           if (ty < 0 || ty >= maxTile) continue;
@@ -733,17 +768,21 @@
           var left = Math.round(tx * 256 - topLeftX);
           var top = Math.round(ty * 256 - topLeftY);
 
-          var service = (mapMode === 1) ? "World_Street_Map" : "World_Imagery";
-          var url = new Array("https:", "", satHost, "ArcGIS", "rest", "services", service, "MapServer", "tile", viewZoom, ty, wrappedX).join("/");
+          var url = getTileUrl(mapMode, viewZoom, wrappedX, ty);
+          var imgId = "tile_" + mapMode + "_" + viewZoom + "_" + wrappedX + "_" + ty;
+          var initialSrc = blobUrlMap[url] ? blobUrlMap[url] : url;
 
-          if (mapMode === 2) {
-            url = new Array("https:", "", usgsHost, "arcgis", "rest", "services", "USGSTopo", "MapServer", "tile", viewZoom, ty, wrappedX).join("/");
+          html += '<img id="' + imgId + '" src="' + initialSrc + '" style="position:absolute;left:' + left + 'px;top:' + top + 'px;width:256px;height:256px;display:block;pointer-events:none;" />';
+          if (!blobUrlMap[url]) {
+            pendingCacheChecks.push({ id: imgId, url: url });
           }
-
-          html += '<img src="' + url + '" style="position:absolute;left:' + left + 'px;top:' + top + 'px;width:256px;height:256px;display:block;pointer-events:none;" />';
         }
       }
       tileLayer.innerHTML = html;
+
+      for (var k = 0; k < pendingCacheChecks.length; k++) {
+        applyCachedTile(pendingCacheChecks.at(k).id, pendingCacheChecks.at(k).url);
+      }
     }
 
 
@@ -956,6 +995,64 @@
       window.open(url, "_blank");
       say("Opened i-Boating Depth Chart in new tab");
     }
+        var downloadingMap = false;
+
+    async function downloadOfflineMap() {
+      if (downloadingMap) return;
+      if (!("caches" in window)) {
+        say("Offline cache not supported in this browser");
+        return;
+      }
+      downloadingMap = true;
+      var btn = document.getElementById("cacheMapBtn");
+      if (btn) { btn.innerText = "Saving..."; btn.style.background = "#d97706"; }
+
+      var urls = new Array();
+      // Pre-cache current map view across Zoom levels 12, 13, 14, 15, and 16
+           // Pre-cache ALL zoom levels (5 through 18) around current map center
+      for (var z = 5; z <= 18; z++) {
+        var radius = (z <= 13) ? 1 : (z <= 15 ? 2 : 3);
+        var cw = latLonToWorld(viewLat, viewLon, z);
+        var cx = Math.floor(cw.x / 256);
+        var cy = Math.floor(cw.y / 256);
+        var maxT = Math.pow(2, z);
+        for (var dx = -radius; dx <= radius; dx++) {
+          for (var dy = -radius; dy <= radius; dy++) {
+            var ty = cy + dy;
+            if (ty < 0 || ty >= maxT) continue;
+            var wx = ((cx + dx) % maxT + maxT) % maxT;
+            urls.push(getTileUrl(mapMode, z, wx, ty));
+          }
+        }
+      }
+
+      try {
+        var cache = await caches.open(MAP_CACHE_NAME);
+        var done = 0;
+        for (var i = 0; i < urls.length; i++) {
+          var u = urls.at(i);
+          var existing = await cache.match(u);
+          if (!existing) {
+            try {
+              var resp = await fetch(u, { mode: "cors" });
+              if (resp && resp.ok) await cache.put(u, resp.clone());
+            } catch (err) {}
+          }
+          done++;
+          if (done % 10 === 0 || done === urls.length) {
+            say("Caching offline map (" + mapMode + "): " + done + " / " + urls.length + " tiles");
+          }
+        }
+        say("Saved " + urls.length + " tiles offline (Zoom 12-16)!");
+      } catch (e) {
+        say("Map cache error: " + e.message);
+      }
+
+      downloadingMap = false;
+      if (btn) { btn.innerText = "Save Map"; btn.style.background = "#7c3aed"; }
+      renderMap();
+    }
+
 
     resizeMap();
   </script>
