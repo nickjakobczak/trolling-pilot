@@ -139,6 +139,9 @@
     </select>
   <button id="layerBtn" onclick="toggleLayer()">Sat / Map / Depth</button>
     <button id="depthBtn" style="background:#0f766e;padding:10px 10px;font-size:13px;" onclick="toggleDepthFrame()">Depth</button>
+    <button id="routeBtn" style="background:#4f46e5;padding:10px 8px;font-size:12px;" onclick="toggleRouteMode()">Route: OFF</button>
+          <button id="clearRouteBtn" style="background:#475569;padding:10px 8px;font-size:12px;" onclick="clearRoute()">Clear Route</button>
+
   </div>
 
   <div id="mapWrap">
@@ -288,6 +291,36 @@
     var gpsWatchId = null;
     var centered = false;
     var anchorMode = false;
+        var routeMode = false;
+    var waypoints = new Array();
+
+    function toggleRouteMode() {
+      routeMode = !routeMode;
+      var btn = document.getElementById("routeBtn");
+      if (routeMode) {
+        if (anchorMode) toggleAnchor();
+        btn.innerText = "Route: ON (" + waypoints.length + ")";
+        btn.style.background = "#059669";
+        say("Route Mode ON: Tap map to add waypoints 1, 2, 3...");
+      } else {
+        btn.innerText = "Route: OFF (" + waypoints.length + ")";
+        btn.style.background = "#4f46e5";
+        say("Route Mode OFF (Single pin mode)");
+      }
+    }
+
+    function clearRoute() {
+      waypoints = new Array();
+      tLat = null;
+      tLon = null;
+      var btn = document.getElementById("routeBtn");
+      if (btn) btn.innerText = routeMode ? "Route: ON (0)" : "Route: OFF";
+      if (autoMode) toggleMode();
+      if (typeof drawOverlay === "function") drawOverlay();
+      updateNav();
+      say("Route & pins cleared");
+    }
+
 
     function toggleAnchor() {
       anchorMode = !anchorMode;
@@ -342,16 +375,25 @@
       document.getElementById("targetBrngBig").innerText = Math.round(brng) + "°";
       document.getElementById("distVal").innerText = Math.round(dist) + "m";
 
-           if ((autoMode || anchorMode) && cHdg !== null) {
-        var deadband = anchorMode ? 2.0 : 3.0;
+                 if ((autoMode || anchorMode) && cHdg !== null) {
+        var deadband = anchorMode ? 2.0 : 4.0;
         if (dist < deadband) {
-          send("HOLD");
+          if (!anchorMode && waypoints.length > 1) {
+            waypoints.shift();
+            tLat = waypoints.at(0).lat;
+            tLon = waypoints.at(0).lon;
+            var rBtn = document.getElementById("routeBtn");
+            if (rBtn) rBtn.innerText = (routeMode ? "Route: ON (" : "Route: OFF (") + waypoints.length + ")";
+            say("Reached waypoint! Advancing (" + waypoints.length + " left)");
+            if (typeof drawOverlay === "function") drawOverlay();
+          } else {
+            send("HOLD");
+          }
         } else {
           send("BRNG:" + Math.round(brng));
         }
       }
 
-    }
 
     function onGpsUpdate(p) {
       cLat = p.coords.latitude;
@@ -501,6 +543,39 @@
         ctx.stroke();
         ctx.setLineDash(new Array());
       }
+            // Cyan Multi-Point Route Line & Numbered Pins
+      if (waypoints.length > 0) {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (var i = 0; i < waypoints.length; i++) {
+          var wp = waypoints.at(i);
+          var wpW = latLonToWorld(wp.lat, wp.lon, viewZoom);
+          var wx = wpW.x - topLeftX, wy = wpW.y - topLeftY;
+          if (i === 0) ctx.moveTo(wx, wy);
+          else ctx.lineTo(wx, wy);
+        }
+        ctx.stroke();
+
+        for (var j = 0; j < waypoints.length; j++) {
+          var pt = waypoints.at(j);
+          var ptW = latLonToWorld(pt.lat, pt.lon, viewZoom);
+          var px2 = ptW.x - topLeftX, py2 = ptW.y - topLeftY;
+          ctx.fillStyle = (j === 0) ? "#ef4444" : "#0284c7";
+          ctx.beginPath();
+          ctx.arc(px2, py2, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = "#fff";
+          ctx.font = "bold 11px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(j + 1), px2, py2);
+        }
+      }
+
 
       if (tLat !== null) {
         var pW = latLonToWorld(tLat, tLon, viewZoom);
@@ -601,8 +676,19 @@
         var tapX = centerW.x - mapWrap.clientWidth / 2 + (x - rect.left);
         var tapY = centerW.y - mapWrap.clientHeight / 2 + (y - rect.top);
         var ll = worldToLatLon(tapX, tapY, viewZoom);
-        tLat = ll.lat; tLon = ll.lon;
-        say("Pin dropped: " + tLat.toFixed(4) + ", " + tLon.toFixed(4));
+            if (routeMode) {
+          waypoints.push({ lat: ll.lat, lon: ll.lon });
+          tLat = waypoints.at(0).lat;
+          tLon = waypoints.at(0).lon;
+          var rBtn = document.getElementById("routeBtn");
+          if (rBtn) rBtn.innerText = "Route: ON (" + waypoints.length + ")";
+          say("Added Waypoint #" + waypoints.length);
+        } else {
+          waypoints = new Array({ lat: ll.lat, lon: ll.lon });
+          tLat = ll.lat;
+          tLon = ll.lon;
+          say("Pin dropped: " + tLat.toFixed(4) + ", " + tLon.toFixed(4));
+        }
         drawOverlay();
         updateNav();
       }
