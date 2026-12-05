@@ -578,7 +578,7 @@
       }
 
 
-      if (tLat !== null) {
+           if (tLat !== null && waypoints.length === 0) {
         var pW = latLonToWorld(tLat, tLon, viewZoom);
         var px = pW.x - topLeftX, py = pW.y - topLeftY;
         ctx.fillStyle = "#ef4444";
