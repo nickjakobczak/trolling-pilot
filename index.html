@@ -122,8 +122,8 @@
     </div>
   </div>
 
-  <div id="lakeRow">
-    <select id="lakeSelect" onchange="pickLake()">
+    <div id="lakeRow" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#1f2937;">
+    <select id="lakeSelect" onchange="pickLake()" style="flex:1 1 100%;padding:9px;background:#111827;color:#fff;border:1px solid #4b5563;border-radius:8px;font-size:14px;">
       <option value="gps">Current GPS Location</option>
       <option value="37.6085,-120.2680,13">Lake McClure</option>
       <option value="37.0580,-121.1150,13">San Luis Reservoir</option>
@@ -137,12 +137,12 @@
       <option value="37.0120,-118.9680,14">Wishon Reservoir</option>
       <option value="37.0880,-118.9720,14">Courtright Reservoir</option>
     </select>
-  <button id="layerBtn" onclick="toggleLayer()">Sat / Map / Depth</button>
-    <button id="depthBtn" style="background:#0f766e;padding:10px 10px;font-size:13px;" onclick="toggleDepthFrame()">Depth</button>
-    <button id="routeBtn" style="background:#4f46e5;padding:10px 8px;font-size:12px;" onclick="toggleRouteMode()">Route: OFF</button>
-          <button id="clearRouteBtn" style="background:#475569;padding:10px 8px;font-size:12px;" onclick="clearRoute()">Clear Route</button>
-
+    <button id="layerBtn" style="flex:1;padding:8px 6px;font-size:12px;" onclick="toggleLayer()">Sat/Map/Topo</button>
+    <button id="depthBtn" style="flex:0.8;background:#0f766e;padding:8px 6px;font-size:12px;" onclick="toggleDepthFrame()">Depth</button>
+    <button id="routeBtn" style="flex:1.1;background:#4f46e5;padding:8px 6px;font-size:12px;" onclick="toggleRouteMode()">Route: OFF</button>
+    <button id="clearRouteBtn" style="flex:1;background:#475569;padding:8px 6px;font-size:12px;" onclick="clearRoute()">Clear Route</button>
   </div>
+
     <!-- Save a rout option below -->
   <div id="savedRoutesRow" style="display:flex;gap:6px;padding:0 8px 8px 8px;background:#1f2937;">
     <select id="savedRouteSelect" onchange="loadSavedRoute()" style="flex:1;padding:8px;background:#111827;color:#fff;border:1px solid #4b5563;border-radius:8px;font-size:13px;">
