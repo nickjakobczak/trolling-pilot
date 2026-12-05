@@ -150,6 +150,8 @@
     </select>
     <button style="background:#059669;padding:8px 10px;font-size:12px;" onclick="saveCurrentRoute()">Save Route</button>
     <button style="background:#991b1b;padding:8px 10px;font-size:12px;" onclick="deleteSavedRoute()">Del</button>
+        <button id="recTrackBtn" style="background:#b45309;padding:8px 10px;font-size:12px;" onclick="toggleRecordTrack()">Rec Track</button>
+
   </div>
 
   <div id="mapWrap">
@@ -502,6 +504,58 @@
     }
 
     refreshSavedRoutesMenu("");
+    var recordingTrack = false;
+    var recordedPoints = new Array();
+
+    function getDistanceMeters(lat1, lon1, lat2, lon2) {
+      var R = 6371000, r = Math.PI / 180;
+      var dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;
+      var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function toggleRecordTrack() {
+      var btn = document.getElementById("recTrackBtn");
+      recordingTrack = !recordingTrack;
+
+      if (recordingTrack) {
+        if (cLat === null || cLon === null) {
+          say("Waiting for GPS lock before recording track...");
+          recordingTrack = false;
+          return;
+        }
+        recordedPoints = new Array({ lat: cLat, lon: cLon });
+        btn.innerText = "Stop (1)";
+        btn.style.background = "#dc2626";
+        say("Recording GPS bread-crumbs every 15m...");
+      } else {
+        btn.innerText = "Rec Track";
+        btn.style.background = "#b45309";
+        if (recordedPoints.length < 2) {
+          say("Track too short to save (need at least 2 points)");
+          recordedPoints = new Array();
+          return;
+        }
+        var name = prompt("Save recorded GPS pass as:", "Recorded Pass " + (Object.keys(getSavedRoutes()).length + 1));
+        if (name && name.trim()) {
+          name = name.trim();
+          var routes = getSavedRoutes();
+          routes[name] = recordedPoints.slice();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(routes));
+          waypoints = recordedPoints.slice();
+          tLat = waypoints.at(0).lat;
+          tLon = waypoints.at(0).lon;
+          refreshSavedRoutesMenu(name);
+          if (typeof drawOverlay === "function") drawOverlay();
+          updateNav();
+          say("Saved recorded track: " + name + " (" + waypoints.length + " pts)");
+        } else {
+          say("Recorded track discarded");
+        }
+        recordedPoints = new Array();
+      }
+    }
 
     function updateNav() {
       if (cLat === null) return;
@@ -563,9 +617,20 @@
           setMapView(cLat, cLon, 16);
           centered = true;
         }
-      } else {
+                } else {
         if (typeof drawOverlay === "function") drawOverlay();
       }
+
+      if (recordingTrack && recordedPoints.length > 0) {
+        var lastPt = recordedPoints.at(recordedPoints.length - 1);
+        if (getDistanceMeters(lastPt.lat, lastPt.lon, cLat, cLon) >= 15.0) {
+          recordedPoints.push({ lat: cLat, lon: cLon });
+          var recBtn = document.getElementById("recTrackBtn");
+          if (recBtn) recBtn.innerText = "Stop (" + recordedPoints.length + ")";
+        }
+      }
+
+
       updateNav();
     }
 
