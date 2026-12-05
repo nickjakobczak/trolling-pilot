@@ -671,6 +671,14 @@
       renderMap();
     }
   function endDrag(x, y) {
+        var lastTapTime = 0;
+
+    function endDrag(x, y) {
+      if (dragging && !moved) {
+        var now = Date.now();
+        if (now - lastTapTime < 350) { dragging = false; return; }
+        lastTapTime = now;
+
       if (dragging && !moved) {
         var rect = mapWrap.getBoundingClientRect();
         var centerW = latLonToWorld(viewLat, viewLon, viewZoom);
