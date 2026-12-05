@@ -1008,8 +1008,9 @@
       var urls = new Array();
       // Pre-cache current map view across Zoom levels 12, 13, 14, 15, and 16
            // Pre-cache ALL zoom levels (5 through 18) around current map center
-      for (var z = 5; z <= 18; z++) {
-        var radius = (z <= 13) ? 1 : (z <= 15 ? 2 : 3);
+           // Focus cache on lake zoom levels (11 through 17) with wide cove coverage
+      for (var z = 11; z <= 17; z++) {
+        var radius = (z <= 13) ? 2 : (z === 14 ? 3 : (z <= 16 ? 5 : 6));
         var cw = latLonToWorld(viewLat, viewLon, z);
         var cx = Math.floor(cw.x / 256);
         var cy = Math.floor(cw.y / 256);
