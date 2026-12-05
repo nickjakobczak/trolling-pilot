@@ -721,7 +721,7 @@
       return new Array("https:", "", satHost, "ArcGIS", "rest", "services", service, "MapServer", "tile", z, ty, tx).join("/");
     }
 
-    function applyCachedTile(imgId, url) {
+        function applyCachedTile(imgId, url, fallbackUrl) {
       if (blobUrlMap[url]) {
         var el = document.getElementById(imgId);
         if (el) el.src = blobUrlMap[url];
@@ -729,16 +729,27 @@
       }
       if (!("caches" in window)) return;
       caches.open(MAP_CACHE_NAME).then(function(cache) {
-        return cache.match(url);
-      }).then(function(resp) {
-        if (resp) {
-          return resp.blob().then(function(b) {
-            var bUrl = URL.createObjectURL(b);
-            blobUrlMap[url] = bUrl;
-            var el = document.getElementById(imgId);
-            if (el) el.src = bUrl;
-          });
-        }
+        return cache.match(url).then(function(resp) {
+          if (resp) {
+            return resp.blob().then(function(b) {
+              var bUrl = URL.createObjectURL(b);
+              blobUrlMap[url] = bUrl;
+              var el = document.getElementById(imgId);
+              if (el) el.src = bUrl;
+            });
+          } else if (fallbackUrl && !navigator.onLine) {
+            // Offline at Zoom 17: cleanly scale up the cached Zoom 16 parent tile!
+            return cache.match(fallbackUrl).then(function(fbResp) {
+              if (fbResp) {
+                return fbResp.blob().then(function(b) {
+                  var bUrl = URL.createObjectURL(b);
+                  var el = document.getElementById(imgId);
+                  if (el) el.src = bUrl;
+                });
+              }
+            });
+          }
+        });
       }).catch(function(){});
     }
 
@@ -770,18 +781,32 @@
           var imgId = "tile_" + mapMode + "_" + viewZoom + "_" + wrappedX + "_" + ty;
           var initialSrc = blobUrlMap[url] ? blobUrlMap[url] : url;
 
-          html += '<img id="' + imgId + '" src="' + initialSrc + '" style="position:absolute;left:' + left + 'px;top:' + top + 'px;width:256px;height:256px;display:block;pointer-events:none;" />';
+          // Build parent Zoom 16 tile URL if currently at Zoom 17
+          var fbUrl = null;
+          var cropStyle = "width:256px;height:256px;left:" + left + "px;top:" + top + "px;";
+          if (viewZoom === 17 && !navigator.onLine && !blobUrlMap[url]) {
+            var pX = Math.floor(wrappedX / 2);
+            var pY = Math.floor(ty / 2);
+            var subX = (wrappedX % 2) * 256;
+            var subY = (ty % 2) * 256;
+            fbUrl = getTileUrl(mapMode, 16, pX, pY);
+            cropStyle = "width:512px;height:512px;left:" + (left - subX) + "px;top:" + (top - subY) + "px;clip:rect(" + subY + "px," + (subX + 256) + "px," + (subY + 256) + "px," + subX + "px);";
+          }
+
+          html += '<img id="' + imgId + '" src="' + initialSrc + '" style="position:absolute;' + cropStyle + 'display:block;pointer-events:none;" />';
           if (!blobUrlMap[url]) {
-            pendingCacheChecks.push({ id: imgId, url: url });
+            pendingCacheChecks.push({ id: imgId, url: url, fbUrl: fbUrl });
           }
         }
       }
       tileLayer.innerHTML = html;
 
       for (var k = 0; k < pendingCacheChecks.length; k++) {
-        applyCachedTile(pendingCacheChecks.at(k).id, pendingCacheChecks.at(k).url);
+        var item = pendingCacheChecks.at(k);
+        applyCachedTile(item.id, item.url, item.fbUrl);
       }
     }
+
 
 
 
@@ -993,7 +1018,13 @@
       window.open(url, "_blank");
       say("Opened i-Boating Depth Chart in new tab");
     }
-            var downloadingMap = false;
+               var downloadingMap = false;
+
+    function milesToTileRadius(lat, zoom, miles) {
+      var metersPerTile = (40075016.686 * Math.cos(lat * Math.PI / 180)) / Math.pow(2, zoom);
+      var targetMeters = miles * 1609.344;
+      return Math.ceil(targetMeters / metersPerTile);
+    }
 
     async function downloadOfflineMap() {
       if (downloadingMap) return;
@@ -1006,9 +1037,10 @@
       if (btn) { btn.innerText = "Saving..."; btn.style.background = "#d97706"; }
 
       var urls = new Array();
-      // Full-reservoir seamless coverage across Zooms 11 through 17 (~7x7 mile area)
-      for (var z = 11; z <= 17; z++) {
-        var radius = (z <= 12) ? 2 : (z === 13 ? 3 : (z === 14 ? 5 : (z === 15 ? 7 : (z === 16 ? 9 : 11))));
+      // True 15-mile radius across Zooms 10-15, plus 8-mile core at Zoom 16 (~4,200 tiles total)
+      for (var z = 10; z <= 16; z++) {
+        var miles = (z <= 15) ? 15.0 : 8.0;
+        var radius = milesToTileRadius(viewLat, z, miles);
         var cw = latLonToWorld(viewLat, viewLon, z);
         var cx = Math.floor(cw.x / 256);
         var cy = Math.floor(cw.y / 256);
@@ -1026,7 +1058,7 @@
       try {
         var cache = await caches.open(MAP_CACHE_NAME);
         var done = 0;
-        var batchSize = 6;
+        var batchSize = 12;
 
         for (var i = 0; i < urls.length; i += batchSize) {
           var batch = urls.slice(i, i + batchSize);
@@ -1040,9 +1072,11 @@
             }
             done++;
           }));
-          say("Caching reservoir (" + done + " / " + urls.length + " tiles)...");
+          if (done % 60 === 0 || done === urls.length) {
+            say("Caching 15-mi radius (" + done + " / " + urls.length + " tiles)...");
+          }
         }
-        say("Saved " + urls.length + " tiles offline (Full Reservoir Zoom 11-17)!");
+        say("Saved 15-mile radius (" + urls.length + " tiles) offline!");
       } catch (e) {
         say("Map cache error: " + e.message);
       }
@@ -1051,6 +1085,7 @@
       if (btn) { btn.innerText = "Save Map"; btn.style.background = "#7c3aed"; }
       renderMap();
     }
+
 
 
 
