@@ -143,6 +143,14 @@
           <button id="clearRouteBtn" style="background:#475569;padding:10px 8px;font-size:12px;" onclick="clearRoute()">Clear Route</button>
 
   </div>
+    <!-- Save a rout option below -->
+  <div id="savedRoutesRow" style="display:flex;gap:6px;padding:0 8px 8px 8px;background:#1f2937;">
+    <select id="savedRouteSelect" onchange="loadSavedRoute()" style="flex:1;padding:8px;background:#111827;color:#fff;border:1px solid #4b5563;border-radius:8px;font-size:13px;">
+      <option value="">-- Saved Routes (0) --</option>
+    </select>
+    <button style="background:#059669;padding:8px 10px;font-size:12px;" onclick="saveCurrentRoute()">Save Route</button>
+    <button style="background:#991b1b;padding:8px 10px;font-size:12px;" onclick="deleteSavedRoute()">Del</button>
+  </div>
 
   <div id="mapWrap">
     <div id="tileLayer"></div>
@@ -414,6 +422,86 @@
         say("Anchor Released (Manual Override)");
       }
     }
+    var STORAGE_KEY = "trollingPilotSavedRoutes";
+
+    function getSavedRoutes() {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function refreshSavedRoutesMenu(selectedName) {
+      var sel = document.getElementById("savedRouteSelect");
+      if (!sel) return;
+      var routes = getSavedRoutes();
+      var names = Object.keys(routes);
+      sel.innerHTML = '<option value="">-- Saved Routes (' + names.length + ') --</option>';
+      for (var i = 0; i < names.length; i++) {
+        var n = names.at(i);
+        var opt = document.createElement("option");
+        opt.value = n;
+        opt.text = n + " (" + routes[n].length + " pts)";
+        if (selectedName && selectedName === n) opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }
+
+    function saveCurrentRoute() {
+      if (!waypoints || waypoints.length === 0) {
+        say("Plot at least 1 waypoint before saving");
+        return;
+      }
+      var name = prompt("Name this route (e.g. McClure Point 1):", "Lake Route " + (Object.keys(getSavedRoutes()).length + 1));
+      if (!name) return;
+      name = name.trim();
+      if (!name) return;
+
+      var routes = getSavedRoutes();
+      routes[name] = waypoints;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(routes));
+      refreshSavedRoutesMenu(name);
+      say("Saved route: " + name + " (" + waypoints.length + " pts)");
+    }
+
+    function loadSavedRoute() {
+      var sel = document.getElementById("savedRouteSelect");
+      if (!sel || !sel.value) return;
+      var routes = getSavedRoutes();
+      var pts = routes[sel.value];
+      if (!pts || pts.length === 0) return;
+
+      if (anchorMode) toggleAnchor();
+      waypoints = pts.slice();
+      tLat = waypoints.at(0).lat;
+      tLon = waypoints.at(0).lon;
+
+      var rBtn = document.getElementById("routeBtn");
+      if (rBtn) rBtn.innerText = (routeMode ? "Route: ON (" : "Route: OFF (") + waypoints.length + ")";
+
+      if (typeof setMapView === "function") setMapView(tLat, tLon, Math.max(14, viewZoom));
+      if (typeof drawOverlay === "function") drawOverlay();
+      updateNav();
+      say("Loaded route: " + sel.value + " (" + waypoints.length + " pts)");
+    }
+
+    function deleteSavedRoute() {
+      var sel = document.getElementById("savedRouteSelect");
+      if (!sel || !sel.value) {
+        say("Select a saved route to delete");
+        return;
+      }
+      var name = sel.value;
+      var routes = getSavedRoutes();
+      delete routes[name];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(routes));
+      refreshSavedRoutesMenu("");
+      say("Deleted saved route: " + name);
+    }
+
+    refreshSavedRoutesMenu("");
 
     function updateNav() {
       if (cLat === null) return;
