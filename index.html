@@ -264,17 +264,28 @@
       return (val < 10) ? ("0" + s) : s;
     }
 
-    function adjTargetMph(delta) {
-      targetMph = Math.max(0.0, Math.min(6.0, Math.round((targetMph + delta) * 100) / 100));
-      var el = document.getElementById("targetMphVal");
-      if (el) el.innerText = formatMphStr(targetMph);
+    function applyTargetMph(val) {
+      if (isNaN(val)) val = 0.0;
+      targetMph = Math.max(0.0, Math.min(5.0, Math.round(val * 100) / 100));
+      var el = document.getElementById("targetMphInput");
+      if (el) el.value = formatMphStr(targetMph);
       if (cruiseActive) {
         send("SPD:" + targetMph.toFixed(2));
-        say("Target Speed updated: " + formatMphStr(targetMph) + " MPH");
+        say("Target Speed: " + formatMphStr(targetMph) + " MPH");
       }
     }
 
+    function setTargetMphFromInput() {
+      var el = document.getElementById("targetMphInput");
+      if (el) applyTargetMph(parseFloat(el.value));
+    }
+
+    function adjTargetMph(delta) {
+      applyTargetMph(targetMph + delta);
+    }
+
     function toggleCruise() {
+      setTargetMphFromInput();
       cruiseActive = !cruiseActive;
       var btn = document.getElementById("cruiseBtn");
       if (cruiseActive) {
@@ -289,6 +300,7 @@
         say("Speed Cruise OFF (Throttle Idle)");
       }
     }
+
 
   </script>
 
