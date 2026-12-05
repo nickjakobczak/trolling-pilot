@@ -624,7 +624,9 @@
 
       window.addEventListener("mouseup", function(e) { if (dragging) endDrag(e.clientX, e.clientY); });
 
-      function toggleDepthFrame() {
+         window.addEventListener("mouseup", function(e) { if (dragging) endDrag(e.clientX, e.clientY); });
+
+    function toggleDepthFrame() {
       var lat = (cLat !== null) ? cLat : viewLat;
       var lon = (cLon !== null) ? cLon : viewLon;
       var z = Math.max(12, Math.min(16, viewZoom));
@@ -633,16 +635,9 @@
       window.open(url, "_blank");
       say("Opened i-Boating Depth Chart in new tab");
     }
- else {
-        frame.style.display = "none";
-        frame.src = "about:blank";
-        btn.innerText = "Depth";
-        btn.style.background = "#0f766e";
-        say("Returned to Trolling Pilot Map");
-      }
-    }
 
     resizeMap();
   </script>
 </body>
 </html>
+
