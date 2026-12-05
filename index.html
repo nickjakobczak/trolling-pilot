@@ -670,8 +670,7 @@
       viewLat = next.lat; viewLon = next.lon;
       renderMap();
     }
-  function endDrag(x, y) {
-        var lastTapTime = 0;
+      var lastTapTime = 0;
 
     function endDrag(x, y) {
       if (dragging && !moved) {
@@ -679,12 +678,12 @@
         if (now - lastTapTime < 350) { dragging = false; return; }
         lastTapTime = now;
 
-      if (dragging && !moved) {
         var rect = mapWrap.getBoundingClientRect();
         var centerW = latLonToWorld(viewLat, viewLon, viewZoom);
         var tapX = centerW.x - mapWrap.clientWidth / 2 + (x - rect.left);
         var tapY = centerW.y - mapWrap.clientHeight / 2 + (y - rect.top);
         var ll = worldToLatLon(tapX, tapY, viewZoom);
+
             if (routeMode) {
           waypoints.push({ lat: ll.lat, lon: ll.lon });
           tLat = waypoints.at(0).lat;
