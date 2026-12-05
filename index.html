@@ -168,41 +168,37 @@
     <div id="mapHint">Drag to pan - Tap to drop pin</div>
   </div>
 
-  <div id="info">
-        <div id="speedRow" style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#172033;border-top:1px solid #334155;gap:8px;">
-    <div style="font-size:12px;color:#94a3b8;">TARGET MPH</div>
-    <div style="display:flex;align-items:center;gap:6px;">
-      <button style="padding:8px 10px;background:#334155;font-size:14px;" onclick="adjTargetMph(-0.1)">-0.1</button>
-      <input id="targetMphInput" type="number" inputmode="decimal" step="0.01" min="0" max="5" value="01.50"
-        onfocus="this.select()" onchange="setTargetMphFromInput()"
-        style="width:68px;padding:6px 4px;background:#0b1120;color:#22c55e;border:2px solid #22c55e;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;font-variant-numeric:tabular-nums;" />
-      <button style="padding:8px 10px;background:#334155;font-size:14px;" onclick="adjTargetMph(0.1)">+0.1</button>
-    </div>
-    <button id="cruiseBtn" style="padding:10px 12px;background:#374151;font-size:12px;" onclick="toggleCruise()">CRUISE: OFF</button>
-  </div>
-
-
-  <div id="info" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#1f2937;font-size:12px;text-align:center;gap:4px;">
+   <div id="info" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#1f2937;font-size:12px;text-align:center;gap:4px;">
     <div style="flex:1.4;min-width:0;white-space:nowrap;">GPS: <b id="gpsVal">Starting...</b></div>
     <div style="flex:1;min-width:0;white-space:nowrap;">Hdg/Tgt: <b id="hdgVal">--</b></div>
     <div style="flex:0.8;min-width:0;white-space:nowrap;">Dist: <b id="distVal">--</b></div>
   </div>
 
-
-  <div id="pad">
-    <div class="row">
-      <button id="modeBtn" style="flex:1.3;" onclick="toggleMode()">MODE: MANUAL OVERRIDE</button>
-      <button id="anchorBtn" style="flex:1;background:#0284c7;padding:14px;" onclick="toggleAnchor()">⚓ ANCHOR</button>
+  <div id="speedRow" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#172033;border-top:1px solid #334155;gap:6px;">
+    <div style="font-size:11px;color:#94a3b8;">TARGET MPH</div>
+    <div style="display:flex;align-items:center;gap:4px;">
+      <button style="padding:8px 8px;background:#334155;font-size:13px;" onclick="adjTargetMph(-0.1)">-0.1</button>
+      <input id="targetMphInput" type="number" inputmode="decimal" step="0.01" min="0" max="5" value="01.50"
+        onfocus="this.select()" onchange="setTargetMphFromInput()"
+        style="width:64px;padding:6px 4px;background:#0b1120;color:#22c55e;border:2px solid #22c55e;border-radius:8px;font-size:16px;font-weight:bold;text-align:center;font-variant-numeric:tabular-nums;" />
+      <button style="padding:8px 8px;background:#334155;font-size:13px;" onclick="adjTargetMph(0.1)">+0.1</button>
     </div>
+    <button id="cruiseBtn" style="padding:10px 10px;background:#374151;font-size:12px;" onclick="toggleCruise()">CRUISE: OFF</button>
+  </div>
 
-         <div class="row">
-      <button class="steer" id="lBtn">LEFT</button>
-      <button class="steer" style="flex:0.7;background:#1e3a8a;font-size:14px;" onclick="send('CENTER');say('Centering rudder (0°)...');">CENTER</button>
-      <button class="steer" style="flex:0.6;background:#334155;font-size:13px;" onclick="send('ZERO');say('Current position saved as 0° Center');">SET 0°</button>
-      <button class="steer" id="rBtn">RIGHT</button>
+  <div id="pad" style="padding:10px 10px 28px 10px;display:flex;flex-direction:column;gap:10px;">
+    <div class="row" style="display:flex;gap:8px;">
+      <button id="modeBtn" style="flex:1.2;padding:12px 8px;font-size:13px;" onclick="toggleMode()">MODE: MANUAL OVERRIDE</button>
+      <button id="anchorBtn" style="flex:1;background:#0284c7;padding:12px 8px;font-size:13px;" onclick="toggleAnchor()">⚓ ANCHOR</button>
     </div>
+    <div class="row" style="display:flex;gap:6px;">
+      <button class="steer" id="lBtn" style="flex:1;padding:18px 6px;font-size:15px;">LEFT</button>
+      <button class="steer" style="flex:0.8;background:#1e3a8a;padding:18px 4px;font-size:13px;" onclick="send('CENTER');say('Centering rudder (0°)...');">CENTER</button>
+      <button class="steer" style="flex:0.7;background:#334155;padding:18px 4px;font-size:12px;" onclick="send('ZERO');say('Current position saved as 0° Center');">SET 0°</button>
+      <button class="steer" id="rBtn" style="flex:1;padding:18px 6px;font-size:15px;">RIGHT</button>
     </div>
   </div>
+
 
   <!-- MODULE 1: Shared State + BLE + Steering Controls -->
   <script>
