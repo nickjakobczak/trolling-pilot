@@ -151,6 +151,8 @@
     <button style="background:#059669;padding:8px 10px;font-size:12px;" onclick="saveCurrentRoute()">Save Route</button>
     <button style="background:#991b1b;padding:8px 10px;font-size:12px;" onclick="deleteSavedRoute()">Del</button>
         <button id="recTrackBtn" style="background:#b45309;padding:8px 10px;font-size:12px;" onclick="toggleRecordTrack()">Rec Track</button>
+        <button style="background:#0369a1;padding:8px 10px;font-size:12px;" onclick="reverseCurrentRoute()">Rev</button>
+
 
   </div>
 
@@ -556,6 +558,19 @@
         recordedPoints = new Array();
       }
     }
+        function reverseCurrentRoute() {
+      if (!waypoints || waypoints.length < 2) {
+        say("Need at least 2 waypoints to reverse a route");
+        return;
+      }
+      waypoints.reverse();
+      tLat = waypoints.at(0).lat;
+      tLon = waypoints.at(0).lon;
+      if (typeof drawOverlay === "function") drawOverlay();
+      updateNav();
+      say("Route reversed (" + waypoints.length + " pts) -> Heading to new Waypoint #1");
+    }
+
 
     function updateNav() {
       if (cLat === null) return;
