@@ -157,6 +157,19 @@
   </div>
 
   <div id="info">
+       <div id="speedRow" style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#172033;border-top:1px solid #334155;gap:8px;">
+    <div style="font-size:12px;color:#94a3b8;">TARGET MPH</div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button style="padding:8px 10px;background:#334155;font-size:14px;" onclick="adjTargetMph(-0.05)">-0.05</button>
+      <input id="targetMphInput" type="number" inputmode="decimal" step="0.01" min="0" max="5" value="01.50"
+        onfocus="this.select()" onchange="setTargetMphFromInput()"
+        style="width:68px;padding:6px 4px;background:#0b1120;color:#22c55e;border:2px solid #22c55e;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;font-variant-numeric:tabular-nums;" />
+      <button style="padding:8px 10px;background:#334155;font-size:14px;" onclick="adjTargetMph(0.05)">+0.05</button>
+    </div>
+    <button id="cruiseBtn" style="padding:10px 12px;background:#374151;font-size:12px;" onclick="toggleCruise()">CRUISE: OFF</button>
+  </div>
+
+
     <div>GPS: <b id="gpsVal">Starting...</b></div>
     <div>Hdg/Tgt: <b id="hdgVal">--</b></div>
     <div>Dist: <b id="distVal">--</b></div>
@@ -243,6 +256,40 @@
     document.getElementById("rBtn").onmousedown = function(){ go("MAN:R"); };
     document.getElementById("lBtn").onmouseup = halt;
     document.getElementById("rBtn").onmouseup = halt;
+        var targetMph = 1.50;
+    var cruiseActive = false;
+
+    function formatMphStr(val) {
+      var s = val.toFixed(2);
+      return (val < 10) ? ("0" + s) : s;
+    }
+
+    function adjTargetMph(delta) {
+      targetMph = Math.max(0.0, Math.min(6.0, Math.round((targetMph + delta) * 100) / 100));
+      var el = document.getElementById("targetMphVal");
+      if (el) el.innerText = formatMphStr(targetMph);
+      if (cruiseActive) {
+        send("SPD:" + targetMph.toFixed(2));
+        say("Target Speed updated: " + formatMphStr(targetMph) + " MPH");
+      }
+    }
+
+    function toggleCruise() {
+      cruiseActive = !cruiseActive;
+      var btn = document.getElementById("cruiseBtn");
+      if (cruiseActive) {
+        btn.innerText = "CRUISE: ON";
+        btn.style.background = "#059669";
+        send("SPD:" + targetMph.toFixed(2));
+        say("Speed Cruise ON -> Target " + formatMphStr(targetMph) + " MPH");
+      } else {
+        btn.innerText = "CRUISE: OFF";
+        btn.style.background = "#374151";
+        send("SPD:OFF");
+        say("Speed Cruise OFF (Throttle Idle)");
+      }
+    }
+
   </script>
 
   <!-- MODULE 2: Completely Isolated Compass Module -->
@@ -405,6 +452,7 @@
       if (rawSpeed < 10) formattedMph = "0" + formattedMph;
       var mphEl = document.getElementById("mphVal");
       if (mphEl) mphEl.innerText = formattedMph;
+            if (typeof cruiseActive !== "undefined" && cruiseActive) send("ACT:" + rawSpeed.toFixed(2));
             if (!window.useEspCompass && !hasCompass && p.coords.heading !== null && !isNaN(p.coords.heading)) {
         if (typeof setCompassHeading === "function") setCompassHeading(p.coords.heading);
       }
