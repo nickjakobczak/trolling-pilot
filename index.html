@@ -628,30 +628,15 @@
 
      var depthOpen = false;
 
-    function toggleDepthFrame() {
-      var frame = document.getElementById("depthFrame");
-      var btn = document.getElementById("depthBtn");
-      depthOpen = !depthOpen;
-
-      if (depthOpen) {
-        var lat = (cLat !== null) ? cLat : viewLat;
-        var lon = (cLon !== null) ? cLon : viewLon;
-        var z = Math.max(12, Math.min(16, viewZoom));
-        var parts = new Array("https:", "", "fishing-app" + "." + "gpsnauticalcharts" + "." + "com", "i-boating-fishing-web-app", "fishing-marine-charts-navigation.html");
-        frame.src = parts.join("/") + "#" + z + "/" + lat.toFixed(4) + "/" + lon.toFixed(4);
-        frame.style.display = "block";
-        btn.innerText = "Close Depth";
-        btn.style.background = "#dc2626";
-        say("Loading Depth Chart...");
-      } else {
-        frame.style.display = "none";
-        frame.src = "about:blank";
-        btn.innerText = "Depth";
-        btn.style.background = "#0f766e";
-        say("Returned to Trolling Pilot Map");
-      }
+        function toggleDepthFrame() {
+      var lat = (cLat !== null) ? cLat : viewLat;
+      var lon = (cLon !== null) ? cLon : viewLon;
+      var z = Math.max(12, Math.min(16, viewZoom));
+      var parts = new Array("https:", "", "fishing-app" + "." + "gpsnauticalcharts" + "." + "com", "i-boating-fishing-web-app", "fishing-marine-charts-navigation.html");
+      var url = parts.join("/") + "#" + z + "/" + lat.toFixed(4) + "/" + lon.toFixed(4);
+      window.open(url, "_blank");
+      say("Opened i-Boating Depth Chart in new tab");
     }
-
 
     resizeMap();
   </script>
